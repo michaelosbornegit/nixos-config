@@ -14,6 +14,7 @@
   casks = [
     "chatgpt"
     "claude"
+    "cloudflare-warp"
     "firefox"
     "ghostty"
     "google-gemini"

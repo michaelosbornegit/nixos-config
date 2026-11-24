@@ -47,10 +47,8 @@
       run /usr/bin/defaults write com.apple.Terminal "Startup Window Settings" -string Basic
     '';
 
-    # Seed Loop's trigger key and window shortcuts on a Mac that has none yet.
-    # Only once: later changes made in Loop's settings aren't overwritten. To
-    # save new shortcuts back to the repo, re-export with the command in
-    # dotfiles/.config/loop/README.md.
+    # Seed Loop's preferences on a Mac where Loop has no shortcuts yet.
+    # To save changes made in the app, see dotfiles/.config/loop/README.md.
     loopShortcuts = lib.hm.dag.entryAfter ["writeBoundary"] ''
       if ! /usr/bin/defaults read com.MrKai77.Loop keybinds >/dev/null 2>&1; then
         run /usr/bin/defaults import com.MrKai77.Loop ${../../dotfiles/.config/loop/loop.plist}

@@ -1,14 +1,35 @@
 # Loop
 
-`loop.plist` holds Loop's trigger key and window shortcuts. Each Mac's first
-rebuild imports it if Loop has no shortcuts yet (see
-`hosts/darwin-common/home.nix`); after that, Loop's own settings win.
+`loop.plist` holds Loop's trigger key, window shortcuts, and app preferences.
+Home Manager imports it on a Mac where Loop has no shortcuts yet. Once Loop
+has shortcuts, settings are managed in the app. See
+`hosts/darwin-common/home.nix`.
 
-After changing shortcuts in Loop, save them back here:
+After changing settings in Loop, run this from the repository root to update
+the tracked preferences:
 
 ```bash
-f=dotfiles/.config/loop/loop.plist
-defaults export com.MrKai77.Loop "$f"
-for k in $(plutil -convert json -o - "$f" | nix-shell -p jq --run "jq -r 'keys[] | select(. != \"keybinds\" and . != \"trigger\" and . != \"patchesApplied\")'"); do plutil -remove "$k" "$f"; done
-plutil -convert xml1 "$f"
+nix-shell -p python3 --run 'python3 -' <<'PY'
+import plistlib
+import subprocess
+from pathlib import Path
+
+keys = (
+    "accentColorMode",
+    "animateStashedWindows",
+    "customAccentColor",
+    "keybinds",
+    "launchAtLogin",
+    "moveCursorWithWindow",
+    "patchesApplied",
+    "previewVisibility",
+    "trigger",
+    "useGradient",
+)
+settings = plistlib.loads(subprocess.check_output([
+    "/usr/bin/defaults", "export", "com.MrKai77.Loop", "-",
+]))
+tracked = {key: settings[key] for key in keys if key in settings}
+Path("dotfiles/.config/loop/loop.plist").write_bytes(plistlib.dumps(tracked))
+PY
 ```

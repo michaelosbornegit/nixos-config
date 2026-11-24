@@ -2,6 +2,20 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>accentColorMode</key>
+	<string>2</string>
+	<key>animateStashedWindows</key>
+	<true/>
+	<key>customAccentColor</key>
+	<array>
+		<string>kCGColorSpaceExtendedSRGB</string>
+		<array>
+			<real>0.0</real>
+			<real>0.0</real>
+			<real>0.0</real>
+			<real>1.0</real>
+		</array>
+	</array>
 	<key>keybinds</key>
 	<array>
 		<string>{"direction":"BottomLeftQuarter","id":"1674D661-F762-4FF6-B983-C8967BAB5DFB","keybind":[125,123]}</string>
@@ -15,12 +29,20 @@
 		<string>{"direction":"TopLeftQuarter","id":"6D13F6AF-AB58-4966-AF32-42B463464043","keybind":[123,126]}</string>
 		<string>{"direction":"TopRightQuarter","id":"917F980F-80B3-4751-8CC3-BEB3728E099D","keybind":[124,126]}</string>
 	</array>
+	<key>launchAtLogin</key>
+	<true/>
+	<key>moveCursorWithWindow</key>
+	<false/>
 	<key>patchesApplied</key>
 	<integer>3</integer>
+	<key>previewVisibility</key>
+	<false/>
 	<key>trigger</key>
 	<array>
 		<integer>58</integer>
 		<integer>59</integer>
 	</array>
+	<key>useGradient</key>
+	<false/>
 </dict>
 </plist>

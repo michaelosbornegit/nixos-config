@@ -272,24 +272,12 @@ in {
           ms-python.python
           mechatroner.rainbow-csv
           github.vscode-pull-request-github
-          github.copilot
           dbaeumer.vscode-eslint
           eamodio.gitlens
           johnpapa.vscode-peacock
           mkhl.direnv
           ms-python.vscode-pylance
-          redhat.java
-          vscjava.vscode-java-pack
-          vscjava.vscode-gradle
-          vscjava.vscode-java-debug
-          vscjava.vscode-java-dependency
-          vscjava.vscode-java-test
-          vscjava.vscode-maven
-          ms-dotnettools.csharp
-          ms-dotnettools.csdevkit
-          ms-dotnettools.vscode-dotnet-runtime
           anthropic.claude-code
-          saoudrizwan.claude-dev
         ];
         userSettings = {
           "update.mode" = "none";

@@ -70,16 +70,6 @@ in {
       };
     };
 
-    vscode.profiles.default.extensions = pkgs.vscode-utils.extensionsFromVscodeMarketplace [
-      # MicroPico extension for esp32/pico w dev
-      {
-        name = "pico-w-go";
-        publisher = "paulober";
-        version = "4.2.1";
-        sha256 = "sha256-0wa8nr/HVXe+y10u8HO1LU7+pT8iixoorUfchJP5uhw=";
-      }
-    ];
-
     # personal email
     git.settings.user.email = "resonatortune@gmail.com";
 

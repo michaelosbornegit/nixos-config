@@ -31,6 +31,16 @@
     [fn rightCommand]
   ];
 
+  # Command and Control swapped on both sides; the MacBook fn/Globe usage the
+  # keyboard reports becomes the plain keyboard fn.
+  swapCommandControl = with key; [
+    [leftControl leftCommand]
+    [leftCommand leftControl]
+    [rightControl rightCommand]
+    [rightCommand rightControl]
+    [fnBuiltIn fn]
+  ];
+
   keyboards = {
     # Built-in keyboards report different IDs by model, so each one is listed.
     # Find a Mac's with: hidutil list --matching '{"PrimaryUsagePage":1,"PrimaryUsage":6}'
@@ -38,14 +48,12 @@
     "0-0-0" = builtIn; # mackerel
     "1452-835-0" = builtIn; # fractus, the original M1 (0x5ac-0x343)
 
-    # Logitech keyboard (1133 = Logitech): Command and Control swapped.
-    "1133-45943-0" = with key; [
-      [leftControl leftCommand]
-      [leftCommand leftControl]
-      [rightControl rightCommand]
-      [rightCommand rightControl]
-      [fnBuiltIn fn]
-    ];
+    # Logitech keyboard (1133 = Logitech).
+    "1133-45943-0" = swapCommandControl;
+
+    # BT75, which reports itself as "Air75 BT5.0" under Apple's vendor ID
+    # (0x5ac-0x24f).
+    "1452-591-0" = swapCommandControl;
 
     # Logitech Bolt receiver with a Windows-layout keyboard: Ctrl is Command,
     # Win is Option, Alt is Control, on both sides.

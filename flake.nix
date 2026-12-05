@@ -44,6 +44,15 @@
       flake = false;
     };
 
+    # Rex (Superlogical): prebuilt release binary plus a home-manager module.
+    # The channel URL always serves the newest stable release, but flake.lock
+    # records that release's own fixed URL, so `nix flake update rex` is what
+    # moves it.
+    rex = {
+      url = "https://pkgs.superlogical.com/rex/nix/stable.tar.gz";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Track Home Manager master with nixos-unstable; release branches are only
     # for stable Nixpkgs channels.
     home-manager = {

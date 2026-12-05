@@ -15,6 +15,7 @@
     ./secrets.nix
     ./remote-access.nix
     ../personal.nix
+    ./rex.nix
   ];
 
   # Proton 11 and Proton Experimental use ntsync automatically when

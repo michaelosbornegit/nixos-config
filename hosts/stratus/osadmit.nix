@@ -1,10 +1,12 @@
 # osadmit / osrevoke: add or remove a machine in one step, from stratus (the
 # machine holding the admin age key).
 #
-#   osadmit [user@]host                 a personal machine, reached over SSH
+#   osadmit [--group g]... [user@]host  a machine reached over SSH; each
+#                                       --group lets it open groups/<g>.yaml
+#                                       (personal machines: --group personal)
 #   osadmit --outbound-only <name>      mackerel-style: may SSH out, nothing
 #                                       SSHes in, no secrets; paste its key
-#   osrevoke <name>
+#   osrevoke <name>                     also drops it from every group
 #
 # A machine's secrets key is its SSH host key (converted with ssh-to-age), so
 # admitting needs only public keys from it. Both scripts edit and push the
@@ -31,7 +33,8 @@
     }
 
     # .sops.yaml is generated from recipients.txt: people open everything,
-    # each machine opens hosts/<machine>.yaml, release/ is people only.
+    # each machine opens hosts/<machine>.yaml, each group's members open
+    # groups/<group>.yaml, release/ is people only.
     gen_sops_yaml() {
       local people
       people=$(awk '$1 == "person" { printf "%s*%s", sep, $2; sep = ", " }' "$SECRETS/recipients.txt")
@@ -42,6 +45,13 @@
         echo "creation_rules:"
         awk '$1 == "machine" { print $2 }' "$SECRETS/recipients.txt" | while read -r m; do
           printf '  - path_regex: ^hosts/%s\\.yaml$\n    key_groups:\n      - age: [%s, *%s]\n' "$m" "$people" "$m"
+        done
+        awk '$1 == "group" && NF > 2 {
+          members = ""
+          for (i = 3; i <= NF; i++) members = members ", *" $i
+          print $2 "\t" members
+        }' "$SECRETS/recipients.txt" | while IFS=$'\t' read -r g members; do
+          printf '  - path_regex: ^groups/%s\\.yaml$\n    key_groups:\n      - age: [%s%s]\n' "$g" "$people" "$members"
         done
         echo "  # App release signing keys: people only, never decrypted on a machine."
         printf '  - path_regex: ^release/\n    key_groups:\n      - age: [%s]\n' "$people"
@@ -58,7 +68,32 @@
         if [ "''${1:-}" = rotate ]; then
           (cd "$SECRETS" && sops rotate -i "$f")
         fi
-      done < <(cd "$SECRETS" && find hosts release -type f -print0 2>/dev/null)
+      done < <(cd "$SECRETS" && find hosts groups release -type f -print0 2>/dev/null)
+    }
+
+    # Group membership lines: "group <name> <member>...".
+    group_add() { # group_add <group> <machine>
+      awk -v g="$1" -v m="$2" '
+        $1 == "group" && $2 == g {
+          found = 1
+          for (i = 3; i <= NF; i++) if ($i == m) { print; next }
+          print $0 " " m; next
+        }
+        { print }
+        END { if (!found) printf "group     %-9s %s\n", g, m }
+      ' "$SECRETS/recipients.txt" > "$SECRETS/recipients.txt.new"
+      mv "$SECRETS/recipients.txt.new" "$SECRETS/recipients.txt"
+    }
+    group_remove_everywhere() { # group_remove_everywhere <machine>
+      awk -v m="$1" '
+        $1 == "group" {
+          line = sprintf("group     %-9s", $2)
+          for (i = 3; i <= NF; i++) if ($i != m) line = line " " $i
+          print line; next
+        }
+        { print }
+      ' "$SECRETS/recipients.txt" > "$SECRETS/recipients.txt.new"
+      mv "$SECRETS/recipients.txt.new" "$SECRETS/recipients.txt"
     }
 
     push_secrets() {
@@ -86,9 +121,18 @@
     text = ''
       ${common}
       outbound=0
-      if [ "''${1:-}" = "--outbound-only" ]; then outbound=1; shift; fi
+      groups=()
+      while [ $# -gt 0 ]; do
+        case "$1" in
+          --outbound-only) outbound=1; shift ;;
+          --group) [ $# -ge 2 ] || die "--group needs a name"; check_name "$2"; groups+=("$2"); shift 2 ;;
+          -*) die "unknown option: $1" ;;
+          *) break ;;
+        esac
+      done
       target="''${1:-}"
-      [ -n "$target" ] || die "usage: osadmit [--outbound-only] [user@]host"
+      [ -n "$target" ] || die "usage: osadmit [--group <g>]... [user@]host | osadmit --outbound-only <name>"
+      [ "$outbound" = 0 ] || [ ''${#groups[@]} -eq 0 ] || die "--outbound-only machines get no secrets, so no --group"
       name="''${target#*@}"
       check_name "$name"
       preflight
@@ -123,12 +167,15 @@
       agekey=$(printf '%s\n' "$hostkey" | ssh-to-age)
       step "user key:    $userkey"
       step "secrets key: $agekey"
-      read -r -p "Admit $name? It can then log in to your machines and open hosts/$name.yaml. [y/N] " ok
+      opens="hosts/$name.yaml"
+      for g in "''${groups[@]}"; do opens="$opens, groups/$g.yaml"; done
+      read -r -p "Admit $name? It can then log in to your machines and open $opens. [y/N] " ok
       [ "$ok" = y ] || die "cancelled"
 
       awk -v n="$name" '!($1 == "machine" && $2 == n)' "$SECRETS/recipients.txt" > "$SECRETS/recipients.txt.new"
       printf 'machine   %-9s %s\n' "$name" "$agekey" >> "$SECRETS/recipients.txt.new"
       mv "$SECRETS/recipients.txt.new" "$SECRETS/recipients.txt"
+      for g in "''${groups[@]}"; do group_add "$g" "$name"; done
       gen_sops_yaml
       reencrypt
       push_secrets "Admit $name"
@@ -158,6 +205,7 @@
       if awk -v n="$name" '$1 == "machine" && $2 == n { found = 1 } END { exit !found }' "$SECRETS/recipients.txt"; then
         awk -v n="$name" '!($1 == "machine" && $2 == n)' "$SECRETS/recipients.txt" > "$SECRETS/recipients.txt.new"
         mv "$SECRETS/recipients.txt.new" "$SECRETS/recipients.txt"
+        group_remove_everywhere "$name"
         gen_sops_yaml
         reencrypt rotate
         push_secrets "Revoke $name"

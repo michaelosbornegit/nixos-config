@@ -14,6 +14,7 @@
     ./switch2-pro-wake
     ./secrets.nix
     ./remote-access.nix
+    ../personal.nix
   ];
 
   # Proton 11 and Proton Experimental use ntsync automatically when

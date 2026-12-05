@@ -5,6 +5,7 @@
   },
   "users": {
     "stratus": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDCEvBHtMr+TfK/5LJ8gTDKAFwYPjjd5u+FYOokfSqG8 resonatortune@stratus",
-    "fractus": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID/ekDJEtue6edc6no9hYbZbd50xd2oq6jM8t+i0tyYg resonatortune@fractus"
+    "fractus": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID/ekDJEtue6edc6no9hYbZbd50xd2oq6jM8t+i0tyYg resonatortune@fractus",
+    "mackerel": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKpAagMqIB4gs6IriVqsSczvXcvwZn4fvNZC0rodA+1l mosborne@Mac-WHW296"
   }
 }

@@ -25,6 +25,9 @@
     "plex"
     "postman"
     "raycast"
+    # Terminal from the Ghostty team; sessions survive disconnects. Ships the
+    # `rex` CLI too.
+    "rex-app"
     "spotify"
   ];
 

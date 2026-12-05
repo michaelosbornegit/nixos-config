@@ -235,6 +235,23 @@
         "type": "github"
       }
     },
+    "nix-secrets": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796502739,
+        "narHash": "sha256-jzmBOQkfimCY4DBKJZ4NRGKhdUizlCj+EOVwIJk93/s=",
+        "ref": "main",
+        "rev": "ea5b273b9a2322660828a3507b13cd3a8a29a286",
+        "revCount": 1,
+        "type": "git",
+        "url": "https://github.com/michaelosbornegit/nix-secrets"
+      },
+      "original": {
+        "ref": "main",
+        "type": "git",
+        "url": "https://github.com/michaelosbornegit/nix-secrets"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1795234589,
@@ -260,8 +277,10 @@
         "homebrew-cask": "homebrew-cask",
         "nix-darwin": "nix-darwin",
         "nix-homebrew": "nix-homebrew",
+        "nix-secrets": "nix-secrets",
         "nixpkgs": "nixpkgs",
         "slippi": "slippi",
+        "sops-nix": "sops-nix",
         "tam": "tam"
       }
     },
@@ -286,6 +305,26 @@
       "original": {
         "owner": "lytedev",
         "repo": "slippi-nix",
+        "type": "github"
+      }
+    },
+    "sops-nix": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796303628,
+        "narHash": "sha256-iTiR9jR4eQz71CPCpaVSbSRzKqRfwcEDDriQ+GNHLio=",
+        "owner": "Mic92",
+        "repo": "sops-nix",
+        "rev": "d797e27c9d03344ffafabb8552549441517b04df",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Mic92",
+        "repo": "sops-nix",
         "type": "github"
       }
     },

@@ -32,6 +32,18 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # Secrets: sops-nix decrypts them at activation into /run/secrets. The
+    # encrypted files live in the private nix-secrets repo, which osupgrade
+    # fetches as you before the root rebuild (same as aut).
+    sops-nix = {
+      url = "github:Mic92/sops-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    nix-secrets = {
+      url = "git+https://github.com/michaelosbornegit/nix-secrets?ref=main";
+      flake = false;
+    };
+
     # Track Home Manager master with nixos-unstable; release branches are only
     # for stable Nixpkgs channels.
     home-manager = {

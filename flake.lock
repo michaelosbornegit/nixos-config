@@ -254,11 +254,11 @@
     "nix-secrets": {
       "flake": false,
       "locked": {
-        "lastModified": 1796502739,
-        "narHash": "sha256-jzmBOQkfimCY4DBKJZ4NRGKhdUizlCj+EOVwIJk93/s=",
+        "lastModified": 1796505504,
+        "narHash": "sha256-Pr9Dj5i/gaAv8sPQeWKNKkPyA+6eot8PQ6UlA8xKeTY=",
         "ref": "main",
-        "rev": "ea5b273b9a2322660828a3507b13cd3a8a29a286",
-        "revCount": 1,
+        "rev": "3b18adc7b6367af5532d0316a6716beb3eb89dcb",
+        "revCount": 4,
         "type": "git",
         "url": "https://github.com/michaelosbornegit/nix-secrets"
       },

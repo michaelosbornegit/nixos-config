@@ -133,14 +133,7 @@ in {
           exec npx --yes vercel@latest "$@"
         '';
       })
-      # Cloudflare CLI
-      (writeShellApplication {
-        name = "wrangler";
-        runtimeInputs = [nodejs_24];
-        text = ''
-          exec npx --yes wrangler@latest "$@"
-        '';
-      })
+      # wrangler (Cloudflare CLI) is personal-only, with its token: ./personal.nix
       # Open Search and open files by contents in VSCode
       (writeShellApplication {
         name = "textsearch";

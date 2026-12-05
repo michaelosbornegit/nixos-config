@@ -1,0 +1,10 @@
+{
+  "hosts": {
+    "stratus": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBmqr5bVYYlWviKDznNaw5ncyjFfigQ5VtOky032+ydm",
+    "fractus": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO1J3NKSSuLyoq0TW7IA5DTRaG4zOYnEkTF9NMLHybLA"
+  },
+  "users": {
+    "stratus": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDCEvBHtMr+TfK/5LJ8gTDKAFwYPjjd5u+FYOokfSqG8 resonatortune@stratus",
+    "fractus": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID/ekDJEtue6edc6no9hYbZbd50xd2oq6jM8t+i0tyYg resonatortune@fractus"
+  }
+}

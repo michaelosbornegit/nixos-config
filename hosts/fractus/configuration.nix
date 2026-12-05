@@ -3,6 +3,8 @@
   imports = [
     ../darwin-common/configuration.nix
     ./remote-access.nix
+    ./secrets.nix
+    ../personal.nix
   ];
 
   networking = {

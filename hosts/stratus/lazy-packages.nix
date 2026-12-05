@@ -60,6 +60,21 @@ in {
     exec env QT_QPA_PLATFORM=xcb QT_QPA_PLATFORMTHEME=gnome ${pkgs.kdePackages.kdenlive}/bin/kdenlive "$@"
   '';
 
+  # NVIDIA's OpenGL driver leaves Bambu Studio's 3D view white (on Wayland and
+  # X11 alike), so run its OpenGL through Mesa's Zink on NVIDIA's Vulkan driver
+  # instead, which still renders on the GPU. LD_LIBRARY_PATH is dropped because
+  # a launcher's leftover one (e.g. Claude's) reaches the browser through the Google
+  # sign-in link and breaks it with an older libnss3.
+  bambu-studio = pkgs.writeShellScriptBin "bambu-studio" ''
+    exec env -u LD_LIBRARY_PATH \
+      GDK_BACKEND=x11 \
+      __GLX_VENDOR_LIBRARY_NAME=mesa \
+      __EGL_VENDOR_LIBRARY_FILENAMES=/run/opengl-driver/share/glvnd/egl_vendor.d/50_mesa.json \
+      MESA_LOADER_DRIVER_OVERRIDE=zink \
+      VK_ICD_FILENAMES=/run/opengl-driver/share/vulkan/icd.d/nvidia_icd.json \
+      ${pkgs.bambu-studio}/bin/bambu-studio "$@"
+  '';
+
   minecraft = pkgs.writeShellScriptBin "minecraft" ''
     export PATH="${pkgs.lib.makeBinPath [pkgs.ffmpeg]}:$PATH"
     exec ${pkgs.prismlauncher}/bin/prismlauncher "$@"

@@ -153,6 +153,31 @@
       ];
       packageAttr = "blender";
     };
+    bambu-studio = {
+      desktopName = "Bambu Studio";
+      comment = "Slicer for Bambu Lab 3D printers";
+      icon = "BambuStudio";
+      desktopId = "BambuStudio";
+      categories = [
+        "Graphics"
+        "3DGraphics"
+        "Engineering"
+      ];
+      execArg = "%U";
+      # Model files open in it, and MakerWorld's "Open in Bambu Studio"
+      # buttons use bambustudio:// links.
+      mimeType = [
+        "model/stl"
+        "model/3mf"
+        "model/step"
+        "application/vnd.ms-3mfdocument"
+        "x-scheme-handler/bambustudio"
+      ];
+      packageAttr = "bambu-studio";
+      settings = {
+        StartupWMClass = "bambu-studio";
+      };
+    };
     obs = {
       desktopName = "OBS Studio";
       comment = "Streaming and recording software";

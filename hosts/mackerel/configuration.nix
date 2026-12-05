@@ -19,6 +19,13 @@
   # (same rule: self-updating casks only).
   homebrew.casks = ["notion"];
 
+  # Tailscale, outbound only: join once with
+  #   sudo tailscale up --shields-up --advertise-tags=tag:work
+  # Shields-up refuses every incoming connection on this Mac, and the tailnet
+  # policy lets tag:work reach SSH on the personal machines and nothing else,
+  # with nothing allowed to reach tag:work.
+  services.tailscale.enable = true;
+
   home-manager.users.${user}.imports = [
     ./home.nix
     ./vercel-ai-gateway.nix

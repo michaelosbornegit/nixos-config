@@ -1,7 +1,8 @@
 {
   "hosts": {
     "stratus": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBmqr5bVYYlWviKDznNaw5ncyjFfigQ5VtOky032+ydm",
-    "fractus": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO1J3NKSSuLyoq0TW7IA5DTRaG4zOYnEkTF9NMLHybLA"
+    "fractus": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO1J3NKSSuLyoq0TW7IA5DTRaG4zOYnEkTF9NMLHybLA",
+    "cirrus": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIMbpkCn7bfyCE96SIi9bz6TcHm0fXG2EBlQ5BtsR4uW"
   },
   "users": {
     "stratus": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDCEvBHtMr+TfK/5LJ8gTDKAFwYPjjd5u+FYOokfSqG8 resonatortune@stratus",

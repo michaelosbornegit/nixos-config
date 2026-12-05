@@ -8,5 +8,9 @@
 #   fractus. mackerel (work) is here, admitted with --outbound-only: it may
 #   log in to the others, but nothing logs in to it.
 #
+# cirrus (the Unraid server) is in hosts only: it can't run this config, so
+# `ospushkeys` writes the users list into its root authorized_keys over SSH.
+# osadmit and osrevoke run it for you.
+#
 # Add a machine: `osadmit <host>`. Remove one: `osrevoke <host>`.
 builtins.fromJSON (builtins.readFile ./ssh-keys.json)

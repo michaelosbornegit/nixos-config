@@ -4,5 +4,9 @@
 {inputs, ...}: {
   imports = [inputs.sops-nix.nixosModules.sops];
 
-  sops.age.sshKeyPaths = ["/etc/ssh/ssh_host_ed25519_key"];
+  sops = {
+    age.sshKeyPaths = ["/etc/ssh/ssh_host_ed25519_key"];
+    # age only: don't also import the RSA host key as a GPG key.
+    gnupg.sshKeyPaths = [];
+  };
 }

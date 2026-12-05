@@ -1,0 +1,8 @@
+{
+  "hosts": {
+    "stratus": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBmqr5bVYYlWviKDznNaw5ncyjFfigQ5VtOky032+ydm"
+  },
+  "users": {
+    "stratus": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDCEvBHtMr+TfK/5LJ8gTDKAFwYPjjd5u+FYOokfSqG8 resonatortune@stratus"
+  }
+}

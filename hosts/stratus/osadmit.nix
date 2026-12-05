@@ -1,0 +1,177 @@
+# osadmit / osrevoke: add or remove a machine in one step, from stratus (the
+# machine holding the admin age key).
+#
+#   osadmit [user@]host                 a personal machine, reached over SSH
+#   osadmit --outbound-only <name>      mackerel-style: may SSH out, nothing
+#                                       SSHes in, no secrets; paste its key
+#   osrevoke <name>
+#
+# A machine's secrets key is its SSH host key (converted with ssh-to-age), so
+# admitting needs only public keys from it. Both scripts edit and push the
+# private nix-secrets repo, and edit and commit (not push) nixos-config.
+{pkgs, ...}: let
+  common = ''
+    CONFIG="''${NIXOS_CONFIG_DIR:-$HOME/development/repos/nixos-config}"
+    SECRETS="''${NIX_SECRETS_DIR:-$HOME/development/repos/nix-secrets}"
+    KEYS="$CONFIG/hosts/ssh-keys.json"
+
+    die() { echo "$(basename "$0"): $*" >&2; exit 1; }
+    step() { echo "→ $*"; }
+
+    check_name() {
+      [[ "$1" =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "bad machine name: $1"
+    }
+
+    # Neither repo may have unrelated changes in the files this touches.
+    preflight() {
+      git -C "$SECRETS" diff --quiet HEAD -- || die "$SECRETS has uncommitted changes"
+      git -C "$SECRETS" pull -q --ff-only || die "couldn't pull $SECRETS"
+      git -C "$CONFIG" diff --quiet HEAD -- hosts/ssh-keys.json flake.lock \
+        || die "hosts/ssh-keys.json or flake.lock in $CONFIG has uncommitted changes"
+    }
+
+    # .sops.yaml is generated from recipients.txt: people open everything,
+    # each machine opens hosts/<machine>.yaml, release/ is people only.
+    gen_sops_yaml() {
+      local people
+      people=$(awk '$1 == "person" { printf "%s*%s", sep, $2; sep = ", " }' "$SECRETS/recipients.txt")
+      {
+        echo "# Generated from recipients.txt by osadmit/osrevoke. Edit that file, not this."
+        echo "keys:"
+        awk '$1 == "person" || $1 == "machine" { print "  - &" $2 " " $3 }' "$SECRETS/recipients.txt"
+        echo "creation_rules:"
+        awk '$1 == "machine" { print $2 }' "$SECRETS/recipients.txt" | while read -r m; do
+          printf '  - path_regex: ^hosts/%s\\.yaml$\n    key_groups:\n      - age: [%s, *%s]\n' "$m" "$people" "$m"
+        done
+        echo "  # App release signing keys: people only, never decrypted on a machine."
+        printf '  - path_regex: ^release/\n    key_groups:\n      - age: [%s]\n' "$people"
+      } > "$SECRETS/.sops.yaml"
+    }
+
+    # Re-wrap every encrypted file for the current recipients. With "rotate",
+    # also replace each file's data key, so a removed machine that saw the old
+    # one can't read future versions.
+    reencrypt() {
+      local f
+      while IFS= read -r -d "" f; do
+        (cd "$SECRETS" && sops updatekeys -y "$f" >/dev/null)
+        if [ "''${1:-}" = rotate ]; then
+          (cd "$SECRETS" && sops rotate -i "$f")
+        fi
+      done < <(cd "$SECRETS" && find hosts release -type f -print0 2>/dev/null)
+    }
+
+    push_secrets() {
+      git -C "$SECRETS" add -A
+      git -C "$SECRETS" commit -q -m "$1"
+      git -C "$SECRETS" push -q
+    }
+
+    commit_config() {
+      nix flake update nix-secrets --flake "$CONFIG" 2>/dev/null
+      git -C "$CONFIG" add hosts/ssh-keys.json flake.lock
+      git -C "$CONFIG" commit -q -m "$1" -- hosts/ssh-keys.json flake.lock
+    }
+
+    set_key() { # set_key hosts|users <name> <key>
+      local tmp
+      tmp=$(mktemp)
+      jq --arg n "$2" --arg k "$3" ".$1[\$n] = \$k" "$KEYS" > "$tmp" && mv "$tmp" "$KEYS"
+    }
+  '';
+
+  osadmit = pkgs.writeShellApplication {
+    name = "osadmit";
+    runtimeInputs = with pkgs; [git jq openssh sops ssh-to-age gawk findutils];
+    text = ''
+      ${common}
+      outbound=0
+      if [ "''${1:-}" = "--outbound-only" ]; then outbound=1; shift; fi
+      target="''${1:-}"
+      [ -n "$target" ] || die "usage: osadmit [--outbound-only] [user@]host"
+      name="''${target#*@}"
+      check_name "$name"
+      preflight
+
+      if [ "$outbound" = 1 ]; then
+        echo "On $name, print its public key (creating one if it has none):"
+        echo "  [ -f ~/.ssh/id_ed25519.pub ] || ssh-keygen -t ed25519; cat ~/.ssh/id_ed25519.pub"
+        read -r -p "Paste it here: " userkey
+        [[ "$userkey" =~ ^(ssh-ed25519|ecdsa-sha2-|sk-|ssh-rsa) ]] || die "that doesn't look like an SSH public key"
+        read -r -p "Let $name log in to your machines (and nothing more)? [y/N] " ok
+        [ "$ok" = y ] || die "cancelled"
+        set_key users "$name" "$userkey"
+        commit_config "feat: admit $name (outbound only)"
+        step "committed in nixos-config. Next: push, then osupgrade on stratus and fractus."
+        exit 0
+      fi
+
+      kh=$(mktemp)
+      trap 'rm -f "$kh"' EXIT
+      step "connecting to $name…"
+      ssh-keyscan -T 10 -t ed25519 "$name" 2>/dev/null > "$kh" || true
+      [ -s "$kh" ] || die "can't reach $name on port 22. Is it on Tailscale (sudo tailscale up) with osupgrade done?"
+      hostkey=$(awk '!/^#/ { print $2 " " $3; exit }' "$kh")
+      step "host key fingerprint: $(ssh-keygen -lf "$kh" | awk '{ print $2 }')"
+
+      # stratus's key is authorized on every personal machine by osupgrade, so
+      # this works before the new machine is admitted.
+      # shellcheck disable=SC2016 # expanded on the remote side
+      userkey=$(ssh -n -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$kh" "$target" \
+        'f="$HOME/.ssh/id_ed25519"; [ -f "$f.pub" ] || ssh-keygen -q -t ed25519 -N "" -C "$(whoami)@$(hostname -s)" -f "$f"; cat "$f.pub"') \
+        || die "couldn't log in to $target. Has it run osupgrade with this config?"
+      agekey=$(printf '%s\n' "$hostkey" | ssh-to-age)
+      step "user key:    $userkey"
+      step "secrets key: $agekey"
+      read -r -p "Admit $name? It can then log in to your machines and open hosts/$name.yaml. [y/N] " ok
+      [ "$ok" = y ] || die "cancelled"
+
+      awk -v n="$name" '!($1 == "machine" && $2 == n)' "$SECRETS/recipients.txt" > "$SECRETS/recipients.txt.new"
+      printf 'machine   %-9s %s\n' "$name" "$agekey" >> "$SECRETS/recipients.txt.new"
+      mv "$SECRETS/recipients.txt.new" "$SECRETS/recipients.txt"
+      gen_sops_yaml
+      reencrypt
+      push_secrets "Admit $name"
+      step "nix-secrets: $name added as a recipient, pushed"
+
+      set_key hosts "$name" "$hostkey"
+      set_key users "$name" "$userkey"
+      commit_config "feat: admit $name"
+      step "nixos-config: keys added, nix-secrets bumped, committed (not pushed)"
+      echo "Next: push, then osupgrade on stratus and $name (and fractus)."
+    '';
+  };
+
+  osrevoke = pkgs.writeShellApplication {
+    name = "osrevoke";
+    runtimeInputs = with pkgs; [git jq sops gawk findutils];
+    text = ''
+      ${common}
+      name="''${1:-}"
+      [ -n "$name" ] || die "usage: osrevoke <name>"
+      check_name "$name"
+      [ "$name" != stratus ] || die "refusing to revoke stratus, the admin machine"
+      preflight
+      read -r -p "Revoke $name? It loses SSH access and can't open new versions of secrets. [y/N] " ok
+      [ "$ok" = y ] || die "cancelled"
+
+      if awk -v n="$name" '$1 == "machine" && $2 == n { found = 1 } END { exit !found }' "$SECRETS/recipients.txt"; then
+        awk -v n="$name" '!($1 == "machine" && $2 == n)' "$SECRETS/recipients.txt" > "$SECRETS/recipients.txt.new"
+        mv "$SECRETS/recipients.txt.new" "$SECRETS/recipients.txt"
+        gen_sops_yaml
+        reencrypt rotate
+        push_secrets "Revoke $name"
+        step "nix-secrets: $name removed, every file re-encrypted with a new data key, pushed"
+      fi
+
+      tmp=$(mktemp)
+      jq --arg n "$name" 'del(.hosts[$n], .users[$n])' "$KEYS" > "$tmp" && mv "$tmp" "$KEYS"
+      commit_config "feat: revoke $name"
+      step "nixos-config: keys removed, committed (not pushed)"
+      echo "Next: push, then osupgrade on the machines you still have."
+      echo "$name still has any secrets it already decrypted: change the ones that matter."
+    '';
+  };
+in {
+  home.packages = [osadmit osrevoke];
+}

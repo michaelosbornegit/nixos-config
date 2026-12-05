@@ -84,7 +84,6 @@ in {
     (pkgs)
     bottles
     discord
-    google-chrome
     plex-desktop
     prismlauncher
     runelite

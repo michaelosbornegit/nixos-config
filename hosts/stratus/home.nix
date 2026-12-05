@@ -37,6 +37,9 @@ in {
       # code-cursor
       # windsurf
       appimage-run
+      # Default browser (mimeapps.list points at google-chrome.desktop), so a
+      # normal package rather than a lazy app: links open without a build.
+      google-chrome
       # games/fun
       # ollama-cuda # takes forever to install, so not included in normal builds
       vlc

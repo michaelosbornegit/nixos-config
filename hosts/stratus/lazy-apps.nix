@@ -249,18 +249,6 @@
         StartupWMClass = "Vesktop";
       };
     };
-    google-chrome = {
-      desktopName = "Google Chrome";
-      comment = "Access the Internet";
-      icon = "google-chrome";
-      categories = [
-        "Network"
-        "WebBrowser"
-      ];
-      execArg = "%U";
-      binary = "google-chrome-stable";
-      packageAttr = "google-chrome";
-    };
     scrcpy = {
       desktopName = "scrcpy";
       comment = "Display and control your Android device";

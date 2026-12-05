@@ -55,21 +55,6 @@ in {
   systemd.user.startServices = "sd-switch";
 
   programs = {
-    firefox = {
-      enable = true;
-      configPath = ".mozilla/firefox";
-      profiles.default.settings = {
-        # Keep Firefox tabs out of GNOME's MPRIS media controls. Publishing every
-        # player here caused desktop-wide stalls when tracks changed.
-        "media.hardwaremediakeys.enabled" = false;
-        "media.ffmpeg.vaapi.enabled" = true;
-        "media.hardware-video-decoding.force-enabled" = true;
-        "media.rdd-ffmpeg.enabled" = true;
-        # RTX 2080 Ti has NVDEC for H.264/VP9/HEVC, but not AV1.
-        "media.av1.enabled" = false;
-      };
-    };
-
     # personal email
     git.settings.user.email = "resonatortune@gmail.com";
 
@@ -87,24 +72,6 @@ in {
       package = pkgs.papirus-icon-theme;
       name = "Papirus";
     };
-  };
-
-  xdg.desktopEntries.firefox = {
-    name = "Firefox";
-    comment = "Access the Internet";
-    exec = "env LIBVA_DRIVER_NAME=nvidia NVD_BACKEND=direct MOZ_DISABLE_RDD_SANDBOX=1 MOZ_ENABLE_WAYLAND=1 ${pkgs.firefox}/bin/firefox %U";
-    icon = "firefox";
-    terminal = false;
-    categories = [
-      "Network"
-      "WebBrowser"
-    ];
-    mimeType = [
-      "text/html"
-      "application/xhtml+xml"
-      "x-scheme-handler/http"
-      "x-scheme-handler/https"
-    ];
   };
 
   dconf.settings = {

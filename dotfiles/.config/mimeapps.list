@@ -1,8 +1,8 @@
 [Added Associations]
-text/html=firefox.desktop;
-application/xhtml+xml=firefox.desktop;
-x-scheme-handler/http=firefox.desktop;
-x-scheme-handler/https=firefox.desktop;
+text/html=google-chrome.desktop;
+application/xhtml+xml=google-chrome.desktop;
+x-scheme-handler/http=google-chrome.desktop;
+x-scheme-handler/https=google-chrome.desktop;
 application/octet-stream=org.gnome.TextEditor.desktop;
 image/gif=org.gnome.Loupe.desktop;
 image/webp=org.gnome.Loupe.desktop;
@@ -50,10 +50,10 @@ application/netcdf=f3d-plugin-hdf.desktop;
 application/vnd.x=f3d-plugin-assimp.desktop;
 
 [Default Applications]
-text/html=firefox.desktop
-application/xhtml+xml=firefox.desktop
-x-scheme-handler/http=firefox.desktop
-x-scheme-handler/https=firefox.desktop
+text/html=google-chrome.desktop
+application/xhtml+xml=google-chrome.desktop
+x-scheme-handler/http=google-chrome.desktop
+x-scheme-handler/https=google-chrome.desktop
 image/png=org.gnome.Loupe.desktop
 image/jpeg=org.gnome.Loupe.desktop
 image/gif=org.gnome.Loupe.desktop

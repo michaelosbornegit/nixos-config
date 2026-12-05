@@ -17,6 +17,7 @@
     "cloudflare-warp"
     "firefox"
     "ghostty"
+    "google-chrome"
     "google-gemini"
     # Local LLMs: LM Studio (chat GUI) and Ollama (background server + CLI).
     "lm-studio"
@@ -25,8 +26,8 @@
     "plex"
     "postman"
     "raycast"
-    # Terminal from the Ghostty team; sessions survive disconnects. Ships the
-    # `rex` CLI too.
+    # Rex (Superlogical): terminal multiplexer app with persistent sessions
+    # that survive disconnects. Ships the `rex` CLI too.
     "rex-app"
     "spotify"
   ];
@@ -59,10 +60,21 @@ in {
     inherit user;
     # Take over a Homebrew install if one already exists.
     autoMigrate = true;
+    # Taps come from the flake's pinned inputs, the same homebrew-cask the
+    # assertion above reads. Pinning homebrew-core also makes brew skip its
+    # online package list (HOMEBREW_NO_INSTALL_FROM_API), so brew sees exactly
+    # what nix evaluated. `brew tap` is disabled; add taps here.
+    taps = {
+      "homebrew/homebrew-core" = inputs.homebrew-core;
+      "homebrew/homebrew-cask" = inputs.homebrew-cask;
+    };
+    mutableTaps = false;
   };
 
   homebrew = {
     enable = true;
+    # Keep the Brewfile's taps in step with nix-homebrew's.
+    taps = builtins.attrNames config.nix-homebrew.taps;
     onActivation = {
       # Remove casks/formulae that are no longer listed here (keeps app data;
       # "zap" would also delete it).

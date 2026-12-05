@@ -59,7 +59,14 @@
 
     # Installs and manages Homebrew itself, so casks need no manual brew install.
     nix-homebrew.url = "github:zhaofengli/nix-homebrew";
-    # Cask definitions, read at eval time to check every cask self-updates.
+    # Pinned Homebrew taps. brew reads these instead of its online package
+    # list, so a cask that evaluates here also installs. homebrew-cask is also
+    # read at eval time to check every cask self-updates. Add a new cask with
+    # `nix flake update homebrew-cask`.
+    homebrew-core = {
+      url = "github:homebrew/homebrew-core";
+      flake = false;
+    };
     homebrew-cask = {
       url = "github:homebrew/homebrew-cask";
       flake = false;

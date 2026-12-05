@@ -138,7 +138,7 @@
       set_key users "$name" "$userkey"
       commit_config "feat: admit $name"
       step "nixos-config: keys added, nix-secrets bumped, committed (not pushed)"
-      echo "Next: push, then osupgrade on stratus and $name (and fractus)."
+      echo "Next: push, then osupgrade on every machine (at least stratus and $name)."
     '';
   };
 

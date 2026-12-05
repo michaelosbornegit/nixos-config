@@ -12,6 +12,8 @@
     inputs.slippi.nixosModules.default
     ./claude-desktop
     ./switch2-pro-wake
+    ./secrets.nix
+    ./remote-access.nix
   ];
 
   # Proton 11 and Proton Experimental use ntsync automatically when

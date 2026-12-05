@@ -1,6 +1,9 @@
 # fractus: personal MacBook.
 {user, ...}: {
-  imports = [../darwin-common/configuration.nix];
+  imports = [
+    ../darwin-common/configuration.nix
+    ./remote-access.nix
+  ];
 
   networking = {
     hostName = "fractus";

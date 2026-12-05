@@ -22,6 +22,7 @@
     "lm-studio"
     "loop"
     "ollama-app"
+    "plex"
     "postman"
     "raycast"
     "spotify"

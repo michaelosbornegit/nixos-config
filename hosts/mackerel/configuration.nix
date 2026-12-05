@@ -7,7 +7,7 @@
   # through ~/.config/nixos-config/host instead (see darwin-common/osupgrade.nix).
 
   system.defaults.dock.persistent-apps = [
-    {app = "/Applications/Firefox.app";}
+    {app = "/Applications/Google Chrome.app";}
     {app = "/Applications/Slack.app";}
     {app = "/Applications/ChatGPT.app";}
     {app = "/Applications/Claude.app";}

@@ -14,7 +14,7 @@
   # Personal Dock. Apps not installed by this config (casks in
   # darwin-common/homebrew.nix) need installing by hand first.
   system.defaults.dock.persistent-apps = [
-    {app = "/Applications/Firefox.app";}
+    {app = "/Applications/Google Chrome.app";}
     {app = "/Applications/ChatGPT.app";}
     {app = "/Applications/Claude.app";}
     {app = "/Applications/Spotify.app";}

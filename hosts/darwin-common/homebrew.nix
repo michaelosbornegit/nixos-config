@@ -15,7 +15,6 @@
     "chatgpt"
     "claude"
     "cloudflare-warp"
-    "firefox"
     "ghostty"
     "google-chrome"
     "google-gemini"

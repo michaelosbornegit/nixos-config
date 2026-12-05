@@ -63,7 +63,7 @@
     scrcpy
 
     # apps
-    # ghostty, loop, postman, firefox, google-chrome, raycast: Homebrew casks (hosts/darwin-common/homebrew.nix)
+    # ghostty, loop, postman, google-chrome, raycast: Homebrew casks (hosts/darwin-common/homebrew.nix)
     # warp-terminal
     # windsurf
     # use these through npm

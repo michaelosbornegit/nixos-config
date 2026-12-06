@@ -15,6 +15,7 @@
     ./secrets.nix
     ./remote-access.nix
     ../personal.nix
+    ./vpn.nix
     ./rex.nix
   ];
 

@@ -49,12 +49,27 @@ update() {
   trap 'rm -rf "$tmp"' EXIT
   export GNUPGHOME="$tmp"
 
-  curl -fsS --proto '=https' --max-time 20 "$repo/dists/stable/InRelease" -o "$tmp/InRelease" ||
-    { say "Could not fetch InRelease"; return 1; }
-  if ! gpgv --keyring "$KEYRING" --output "$tmp/Release" "$tmp/InRelease" 2>"$tmp/gpgv.log"; then
-    say "InRelease signature check FAILED; not updating"
-    cat "$tmp/gpgv.log"
-    return 1
+  # Prefer the clearsigned InRelease; the repo has at times served only
+  # Release with a detached Release.gpg (InRelease 404 since 2026-12), so fall
+  # back to that. Either way, only gpgv-verified bytes are parsed below.
+  if curl -fsS --proto '=https' --max-time 20 "$repo/dists/stable/InRelease" -o "$tmp/InRelease" 2>/dev/null; then
+    if ! gpgv --keyring "$KEYRING" --output "$tmp/Release" "$tmp/InRelease" 2>"$tmp/gpgv.log"; then
+      say "InRelease signature check FAILED; not updating"
+      cat "$tmp/gpgv.log"
+      return 1
+    fi
+  else
+    if ! curl -fsS --proto '=https' --max-time 20 "$repo/dists/stable/Release" -o "$tmp/Release.unverified" ||
+      ! curl -fsS --proto '=https' --max-time 20 "$repo/dists/stable/Release.gpg" -o "$tmp/Release.gpg"; then
+      say "Could not fetch InRelease or Release + Release.gpg"
+      return 1
+    fi
+    if ! gpgv --keyring "$KEYRING" "$tmp/Release.gpg" "$tmp/Release.unverified" 2>"$tmp/gpgv.log"; then
+      say "Release.gpg signature check FAILED; not updating"
+      cat "$tmp/gpgv.log"
+      return 1
+    fi
+    mv "$tmp/Release.unverified" "$tmp/Release"
   fi
 
   now="$(date +%s)"

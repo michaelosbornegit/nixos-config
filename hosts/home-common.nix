@@ -199,15 +199,15 @@ in {
         format = "$time$directory$git_branch$git_status$nodejs$python$cmd_duration$status$jobs$nix_shell$direnv$line_break$character";
         directory = {
           format = "[ $path ]($style)";
-          style = "fg:#ffffff bg:#73b8ed";
+          style = "fg:#ffffff bg:#005bd1";
         };
         git_branch = {
           format = "[ $branch ]($style)";
-          style = "fg:#ffffff bg:#e3bd68";
+          style = "fg:#ffffff bg:#e85d04";
         };
         git_status = {
           format = "[($all_status$ahead_behind )]($style)";
-          style = "fg:#ffffff bg:#e3bd68";
+          style = "fg:#ffffff bg:#e85d04";
           modified = "!$count";
           staged = "+$count";
           untracked = "?$count";
@@ -230,7 +230,7 @@ in {
           disabled = false;
           time_format = "%I:%M:%S %p";
           format = "[ $time ]($style)";
-          style = "fg:#ffffff bg:#b0b8c2";
+          style = "fg:#ffffff bg:#60656e";
         };
         cmd_duration = {
           min_time = 2000;
@@ -255,7 +255,7 @@ in {
         direnv = {
           disabled = false;
           format = "[ direnv $loaded/$allowed ]($style)";
-          style = "fg:#ffffff bg:#e3bd68";
+          style = "fg:#ffffff bg:#e85d04";
         };
         character = {
           success_symbol = "[>](bold green)";

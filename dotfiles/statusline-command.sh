@@ -22,9 +22,9 @@ if [ -n "$cwd" ] && git -C "$cwd" -c core.fsmonitor=false rev-parse --git-dir >/
     status_flags=""
     porcelain=$(git -C "$cwd" -c core.fsmonitor=false status --porcelain 2>/dev/null)
 
-    staged=$(echo "$porcelain" | grep -c '^[MADRC]' 2>/dev/null || echo 0)
-    unstaged=$(echo "$porcelain" | grep -c '^.[MD]' 2>/dev/null || echo 0)
-    untracked=$(echo "$porcelain" | grep -c '^??' 2>/dev/null || echo 0)
+    staged=$(echo "$porcelain" | grep -c '^[MADRC]' 2>/dev/null || true)
+    unstaged=$(echo "$porcelain" | grep -c '^.[MD]' 2>/dev/null || true)
+    untracked=$(echo "$porcelain" | grep -c '^??' 2>/dev/null || true)
 
     [ "$staged" -gt 0 ] 2>/dev/null    && status_flags="${status_flags}+${staged}"
     [ "$unstaged" -gt 0 ] 2>/dev/null  && status_flags="${status_flags} !${unstaged}"
@@ -44,46 +44,33 @@ if [ -n "$cwd" ] && git -C "$cwd" -c core.fsmonitor=false rev-parse --git-dir >/
   fi
 fi
 
-# Build status parts
-parts=()
+# Use the same truecolor blocks and white text as the Starship prompt.
+# Print user-supplied values as arguments, never as printf format strings.
+block() {
+  printf '\033[48;2;%s;38;2;255;255;255m %s \033[0m' "$1" "$2"
+}
 
-# Directory segment (cyan)
-[ -n "$short_cwd" ] && parts+=("$(printf '\033[36m%s\033[0m' "$short_cwd")")
-
-# Git branch + status segment (branch in magenta, status indicators in yellow)
-if [ -n "$git_branch" ]; then
-  if [ -n "$git_status" ]; then
-    parts+=("$(printf '\033[35m%s\033[0m \033[33m%s\033[0m' "$git_branch" "$git_status")")
-  else
-    parts+=("$(printf '\033[35m%s\033[0m' "$git_branch")")
+if [ -n "$short_cwd" ] || [ -n "$git_branch" ]; then
+  [ -n "$short_cwd" ] && block '8;111;224' "$short_cwd"
+  if [ -n "$git_branch" ]; then
+    block '241;108;18' "$git_branch${git_status:+ $git_status}"
   fi
+  printf '\n'
 fi
 
-# Model segment (dim, appended to the ctx/session line)
-model_part=""
-[ -n "$model" ] && model_part="$(printf '\033[2m%s\033[0m' "$model")"
-
-# Context usage segment (green/yellow/red based on usage) + session name
-if [ -n "$used_pct" ]; then
-  pct_int=${used_pct%.*}
-  if [ "$pct_int" -ge 80 ] 2>/dev/null; then
-    color='\033[31m'  # red
-  elif [ "$pct_int" -ge 50 ] 2>/dev/null; then
-    color='\033[33m'  # yellow
-  else
-    color='\033[32m'  # green
+if [ -n "$used_pct" ] || [ -n "$session_name" ] || [ -n "$model" ]; then
+  if [ -n "$used_pct" ]; then
+    pct_int=${used_pct%.*}
+    if [ "$pct_int" -ge 80 ] 2>/dev/null; then
+      ctx_color='166;49;49'
+    elif [ "$pct_int" -ge 50 ] 2>/dev/null; then
+      ctx_color='215;162;43'
+    else
+      ctx_color='105;189;121'
+    fi
+    block "$ctx_color" "ctx ${used_pct}%"
   fi
-  ctx_part="$(printf "${color}ctx ${used_pct}%%\033[0m")"
-  if [ -n "$session_name" ]; then
-    ctx_part="${ctx_part} $(printf '\033[2m%s\033[0m' "$session_name")"
-  fi
-  ctx_part="${ctx_part}${model_part:+ $model_part}"
-  parts+=("$ctx_part")
-elif [ -n "$model_part" ]; then
-  parts+=("$model_part")
+  [ -n "$session_name" ] && block '54;159;198' "$session_name"
+  [ -n "$model" ] && block '114;121;130' "$model"
+  printf '\n'
 fi
-
-# Print each part on its own line
-for part in "${parts[@]}"; do
-  printf '%s\n' "$part"
-done

@@ -13,8 +13,9 @@ CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 SCRIPT="$CLAUDE_DIR/ghostty-bg"
 CONF="$CLAUDE_DIR/ghostty-bg.conf"
 SETTINGS="$CLAUDE_DIR/settings.json"
-HOOKS_JSON="$(cd "$(dirname "${BASH_SOURCE[0]}")/../references" && pwd)/hooks.json"
-CODEX_HOOKS_JSON="$(cd "$(dirname "${BASH_SOURCE[0]}")/../references" && pwd)/codex-hooks.json"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HOOKS_JSON="$HERE/claude-hooks.json"
+CODEX_HOOKS_JSON="$HERE/codex-hooks.json"
 CODEX_HOOKS="${CODEX_HOME:-$HOME/.codex}/hooks.json"
 
 fails=0
@@ -62,16 +63,16 @@ fi
 
 echo "== hooks in ~/.codex/hooks.json =="
 if [ -L "$CODEX_HOOKS" ] && [ ! -e "$CODEX_HOOKS" ]; then
-  fail "DANGLING symlink -> $(readlink "$CODEX_HOOKS") (is the nix-config repo cloned at the expected path?)"
+  fail "DANGLING symlink -> $(readlink "$CODEX_HOOKS") (run agent-hooks-sync to replace it with a regular file)"
 elif [ ! -e "$CODEX_HOOKS" ]; then
-  fail "no hooks.json at $CODEX_HOOKS (rebuild home-manager, or create it by hand as a stopgap)"
-elif [ ! -L "$CODEX_HOOKS" ]; then
-  fail "$CODEX_HOOKS is not a symlink -- home-manager should manage it from nixos-config"
+  fail "no hooks.json at $CODEX_HOOKS (run agent-hooks-sync)"
+elif [ -L "$CODEX_HOOKS" ]; then
+  fail "$CODEX_HOOKS is a symlink -- it should be a regular file that aut, Rex and the tint merge into (run agent-hooks-sync)"
 elif ! jq -e . "$CODEX_HOOKS" > /dev/null 2>&1; then
   fail "$CODEX_HOOKS is not valid JSON"
 else
-  pass "symlink resolves -> $(readlink "$CODEX_HOOKS")"
-  for ev in $(jq -r '.hooks | keys_unsorted[]' "$CODEX_HOOKS_JSON"); do
+  pass "$CODEX_HOOKS is a regular file"
+  for ev in $(jq -r 'keys_unsorted[]' "$CODEX_HOOKS_JSON"); do
     if jq -e --arg e "$ev" '[.hooks[$e][]?.hooks[]?.command // ""] | any(test("ghostty-bg"))' "$CODEX_HOOKS" > /dev/null 2>&1; then
       pass "$ev wired"
     else

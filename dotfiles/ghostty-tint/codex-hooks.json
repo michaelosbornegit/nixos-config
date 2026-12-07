@@ -1,0 +1,42 @@
+{
+  "SessionStart": {
+    "type": "command",
+    "command": "\"$HOME/.claude/ghostty-bg\" idle"
+  },
+  "UserPromptSubmit": {
+    "type": "command",
+    "command": "\"$HOME/.claude/ghostty-bg\" start"
+  },
+  "PostToolUse": {
+    "type": "command",
+    "command": "\"$HOME/.claude/ghostty-bg\" working",
+    "async": true
+  },
+  "PermissionRequest": {
+    "type": "command",
+    "command": "\"$HOME/.claude/ghostty-bg\" attention"
+  },
+  "SubagentStart": {
+    "type": "command",
+    "command": "\"$HOME/.claude/ghostty-bg\" start"
+  },
+  "SubagentStop": {
+    "type": "command",
+    "command": "\"$HOME/.claude/ghostty-bg\" end",
+    "async": true
+  },
+  "Stop": {
+    "type": "command",
+    "command": "\"$HOME/.claude/ghostty-bg\" end"
+  },
+  "Interrupt": {
+    "type": "command",
+    "command": "\"$HOME/.claude/ghostty-bg\" end",
+    "async": true,
+    "timeout": 1
+  },
+  "SessionEnd": {
+    "type": "command",
+    "command": "\"$HOME/.claude/ghostty-bg\" reset"
+  }
+}

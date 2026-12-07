@@ -22,7 +22,6 @@
     "codex"
     "create-doc"
     "entertainment-scout"
-    "ghostty-state-tint"
     "glab"
     "pr-review"
     "pr-watcher"
@@ -37,6 +36,48 @@
         value.source = config.lib.file.mkOutOfStoreSymlink "${dotfilesPath}/skills/${name}";
       })
       publicSkills);
+
+  # Puts every tool's hooks into ~/.claude/settings.json and ~/.codex/hooks.json,
+  # one installer after another. Each merges only its own entries, so they share
+  # both files, and each comes from the tool itself, so hooks follow the latest
+  # aut, Rex and tint without a copy kept here. Runs on every switch (see
+  # activation.agentHooks) and by hand. One failing installer doesn't stop the rest.
+  agentHooksSync = pkgs.writeShellApplication {
+    name = "agent-hooks-sync";
+    runtimeInputs = [config.services.aut.package pkgs.jq pkgs.coreutils];
+    text = ''
+      failed=0
+      step() {
+        local name="$1"
+        shift
+        if ! "$@"; then
+          echo "agent-hooks-sync: $name failed, carrying on" >&2
+          failed=1
+        fi
+      }
+
+      # aut first: it also turns a hooks.json that nix used to link, read-only,
+      # into a regular file the others can write.
+      hook="${config.xdg.dataHome}/aut/bin/aut-hook"
+      step "aut (Claude)" aut install-hooks claude "$hook"
+      step "aut (Codex)" aut install-hooks codex "$hook"
+
+      tint="${dotfilesPath}/ghostty-tint/install-hooks.sh"
+      step "Ghostty tint (Claude)" "$tint" claude
+      step "Ghostty tint (Codex)" "$tint" codex
+
+      # Rex comes from Homebrew on Macs and from its Home Manager module on
+      # stratus; machines without it are skipped.
+      rex="$(PATH="$PATH:/opt/homebrew/bin:$HOME/.nix-profile/bin:/etc/profiles/per-user/$(id -un)/bin" command -v rex || true)"
+      if [ -n "$rex" ]; then
+        step "Rex" "$rex" --autostart=false --color=never skill setup
+      else
+        echo "agent-hooks-sync: rex not installed, skipping its hooks"
+      fi
+
+      exit "$failed"
+    '';
+  };
 
   # Subset of ~/.claude/settings.json managed from here, deep-merged on every
   # switch. The file itself stays unmanaged so Claude Code can keep writing it;
@@ -77,15 +118,10 @@ in {
 
   # aut (github.com/michaelosbornegit/aut) records Claude Code and Codex
   # sessions and turns into ~/.local/share/aut/aut.db. The module runs the
-  # collector, merges its hook into ~/.claude/settings.json, and writes
-  # ~/.codex/hooks.json (read-only for Codex) from its own hooks plus the
-  # Ghostty tint's.
+  # collector and installs the hook script; agent-hooks-sync registers it.
   services.aut = {
     enable = true;
-    codex = {
-      manageHooksFile = true;
-      extraHooks = (lib.importJSON ../dotfiles/skills/ghostty-state-tint/references/codex-hooks.json).hooks;
-    };
+    claude.registerHooks = false;
   };
 
   home = {
@@ -106,10 +142,10 @@ in {
         ".claude/CLAUDE.md".source = config.lib.file.mkOutOfStoreSymlink "${dotfilesPath}/AGENTS.md";
         ".codex/AGENTS.md".source = config.lib.file.mkOutOfStoreSymlink "${dotfilesPath}/AGENTS.md";
         ".gitlab/duo/AGENTS.md".source = config.lib.file.mkOutOfStoreSymlink "${dotfilesPath}/AGENTS.md";
-        # Tints the Ghostty background to show Claude Code state: green while it works,
-        # rose while it waits on you. Driven by hooks in ~/.claude/settings.json, which
-        # is deliberately left unmanaged so Claude Code can still write to it.
-        # Colours are tuned in the .conf; edits flow back to git.
+        # Tints the Ghostty background to show Claude Code and Codex state: green
+        # while it works, rose while it waits on you. agent-hooks-sync installs its
+        # hooks; see dotfiles/ghostty-tint/README.md. Colours are tuned in the .conf;
+        # edits flow back to git.
         ".claude/ghostty-bg".source = config.lib.file.mkOutOfStoreSymlink "${dotfilesPath}/ghostty-bg";
         ".claude/ghostty-bg.conf".source = config.lib.file.mkOutOfStoreSymlink "${dotfilesPath}/ghostty-bg.conf";
         # Claude Code status line (settings.json's statusLine.command points here).
@@ -127,6 +163,7 @@ in {
       bat # for file previewing
       wget # for wgetting
       jq # used by the Claude status line script
+      agentHooksSync
       nodejs_24
       pnpm
       (writeShellApplication {
@@ -185,6 +222,12 @@ in {
         echo "claudeSettings: $settings is not valid JSON, leaving it untouched" >&2
       fi
       rm -f "$tmp"
+    '';
+
+    # After linkGeneration, so a hooks.json nix used to link is already gone.
+    # Never fails the switch: a broken installer only warns.
+    activation.agentHooks = lib.hm.dag.entryAfter ["linkGeneration" "claudeSettings"] ''
+      run ${agentHooksSync}/bin/agent-hooks-sync || echo "agent-hooks-sync: some hooks weren't installed; run agent-hooks-sync to retry" >&2
     '';
 
     # https://nixos.wiki/wiki/FAQ/When_do_I_update_stateVersion

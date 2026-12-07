@@ -214,7 +214,7 @@ in {
           deleted = "x$count";
           ahead = "^$count";
           behind = "v$count";
-          diverged = "^$ahead_count v$behind_count";
+          diverged = "^\${ahead_count}v$behind_count";
         };
         nodejs = {
           symbol = "node ";

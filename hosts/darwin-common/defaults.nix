@@ -29,6 +29,8 @@
     # Settings > Terminal > Colors > Improve text contrast: off.
     CustomUserPreferences."com.superlogical.rex" = {
       "Workspace.terminalImproveTextContrast" = false;
+      # Allow Rex panes on remote hosts to open URLs on this Mac.
+      "rex.client.remoteControl" = true;
     };
 
     dock = {

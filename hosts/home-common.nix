@@ -309,6 +309,37 @@ in {
           codex() {
             npx @openai/codex@latest --dangerously-bypass-approvals-and-sandbox "$@"
           }
+
+          # In a remote Rex pane, open a directory in VS Code on the client
+          # that owns the pane. Keep normal code semantics outside that case.
+          code() {
+            local rex_owner rex_client rex_host rex_target rex_url
+            if [[ -n ''${REX_BLOCK:-} && ''${TERM_PROGRAM:-} == rex && -z ''${VSCODE_IPC_HOOK_CLI:-} && $# -le 1 ]]; then
+              rex_target="''${1:-.}"
+              if [[ -d "$rex_target" ]]; then
+                if [[ -r "$HOME/.config/nixos-config/host" ]]; then
+                  rex_host="$(<"$HOME/.config/nixos-config/host")"
+                else
+                  rex_host="$(hostname -s)"
+                fi
+                rex_owner="$(command rex block call -b "$REX_BLOCK" size 2>/dev/null | ${pkgs.jq}/bin/jq -r '.owner // empty' 2>/dev/null)"
+                if [[ -n "$rex_owner" ]]; then
+                  rex_client="$(command rex client ls --json 2>/dev/null | ${pkgs.jq}/bin/jq -r --arg id "$rex_owner" '.clients[] | select(.client_id == $id and .info.kind == "app") | .info.label // empty' 2>/dev/null)"
+                  # Recognize the configured machines only; unknown clients fall
+                  # back to the ordinary code command instead of guessing.
+                  case "$rex_host:$rex_client" in
+                    stratus:mackerel|stratus:fractus|fractus:mackerel|fractus:stratus|mackerel:fractus|mackerel:stratus)
+                      rex_target="''${rex_target:A}"
+                      rex_url="$(${pkgs.python3}/bin/python3 -c 'import sys, urllib.parse; print("vscode://vscode-remote/ssh-remote+" + urllib.parse.quote(sys.argv[1], safe="") + urllib.parse.quote(sys.argv[2].rstrip("/") + "/", safe="/"))' "$rex_host" "$rex_target")" || return
+                      command rex -C "$rex_owner" open "$rex_url"
+                      return $?
+                      ;;
+                  esac
+                fi
+              fi
+            fi
+            command code "$@"
+          }
         '')
         ''
           # Prevent zsh-hist from rewriting multiline history into literal \n.

@@ -98,6 +98,11 @@ in {
         # mkOutOfStoreSymlink rather than a store copy so theme and keybind tweaks
         # take effect on Ghostty reload and flow back to git, with no rebuild.
         ".config/ghostty/config".source = config.lib.file.mkOutOfStoreSymlink "${dotfilesPath}/.config/ghostty/config";
+        # Rex keybinds, read by the Rex server on each machine. Out-of-store so
+        # edits apply on `rex config reload` with no rebuild. App-only settings
+        # (Settings > Terminal > Colors, etc.) live in macOS defaults instead:
+        # see darwin-common/defaults.nix.
+        ".config/rex/init.lua".source = config.lib.file.mkOutOfStoreSymlink "${dotfilesPath}/.config/rex/init.lua";
         # AI coding assistant instructions - using mkOutOfStoreSymlink so edits flow back to git
         ".claude/CLAUDE.md".source = config.lib.file.mkOutOfStoreSymlink "${dotfilesPath}/AGENTS.md";
         ".codex/AGENTS.md".source = config.lib.file.mkOutOfStoreSymlink "${dotfilesPath}/AGENTS.md";

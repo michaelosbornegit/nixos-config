@@ -34,8 +34,10 @@ in {
     };
   };
 
-  networking.firewall.interfaces = {
-    enp4s0.allowedTCPPorts = [22];
-    tailscale0.allowedTCPPorts = [22];
+  # LAN: SSH only. Tailscale: every port, so the tailnet policy is the one gate
+  # (it lets tag:work, i.e. mackerel, in; see hosts/mackerel/configuration.nix).
+  networking.firewall = {
+    interfaces.enp4s0.allowedTCPPorts = [22];
+    trustedInterfaces = ["tailscale0"];
   };
 }

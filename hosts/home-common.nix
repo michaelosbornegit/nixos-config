@@ -199,8 +199,8 @@ in {
         format = "$os$directory$git_branch$git_status$nodejs$python$cmd_duration$status$jobs$nix_shell$direnv$time$line_break$character";
         os = {
           disabled = false;
-          format = "[ $symbol ]($style)";
-          style = "fg:#202020 bg:#b0b8c2";
+          format = "[$symbol]($style)";
+          style = "fg:#ffffff bg:#505965";
           symbols = {
             Macos = "mac";
             NixOS = "nix";
@@ -208,16 +208,16 @@ in {
           };
         };
         directory = {
-          format = "[ $path ]($style)";
-          style = "fg:#17212b bg:#73b8ed";
+          format = "[$path]($style)";
+          style = "fg:#ffffff bg:#245f99";
         };
         git_branch = {
-          format = "[ $branch ]($style)";
-          style = "fg:#252015 bg:#e3bd68";
+          format = "[$branch]($style)";
+          style = "fg:#ffffff bg:#795600";
         };
         git_status = {
-          format = "[($all_status$ahead_behind )]($style)";
-          style = "fg:#252015 bg:#e3bd68";
+          format = "[( $all_status$ahead_behind)]($style)";
+          style = "fg:#ffffff bg:#795600";
           modified = "!$count";
           staged = "+$count";
           untracked = "?$count";
@@ -228,44 +228,44 @@ in {
         };
         nodejs = {
           symbol = "node ";
-          format = "[ $symbol$version ]($style)";
-          style = "fg:#17251a bg:#a6d79e";
+          format = "[$symbol$version]($style)";
+          style = "fg:#ffffff bg:#286332";
         };
         python = {
           symbol = "py ";
-          format = "[ $symbol$version( $virtualenv) ]($style)";
-          style = "fg:#252015 bg:#ead88e";
+          format = "[$symbol$version( $virtualenv)]($style)";
+          style = "fg:#ffffff bg:#805b16";
         };
         time = {
           disabled = false;
           time_format = "%I:%M:%S %p";
-          format = "[ $time ]($style)";
-          style = "fg:#202020 bg:#b0b8c2";
+          format = "[$time]($style)";
+          style = "fg:#ffffff bg:#505965";
         };
         cmd_duration = {
           min_time = 2000;
-          format = "[ $duration ]($style)";
-          style = "fg:#252015 bg:#d9d4c5";
+          format = "[$duration]($style)";
+          style = "fg:#ffffff bg:#625d50";
         };
         status = {
           disabled = false;
-          format = "[ exit $status ]($style)";
+          format = "[exit $status]($style)";
           style = "fg:#ffffff bg:#a63131";
         };
         jobs = {
           symbol = "jobs ";
-          format = "[ $symbol$number ]($style)";
-          style = "fg:#18212a bg:#8ab9d9";
+          format = "[$symbol$number]($style)";
+          style = "fg:#ffffff bg:#654f81";
         };
         nix_shell = {
           symbol = "nix ";
-          format = "[ $symbol$state( $name) ]($style)";
-          style = "fg:#18212a bg:#8ab9d9";
+          format = "[$symbol$state( $name)]($style)";
+          style = "fg:#ffffff bg:#30607f";
         };
         direnv = {
           disabled = false;
-          format = "[ direnv $loaded/$allowed ]($style)";
-          style = "fg:#252015 bg:#e3bd68";
+          format = "[direnv $loaded/$allowed]($style)";
+          style = "fg:#ffffff bg:#795600";
         };
         character = {
           success_symbol = "[>](bold green)";

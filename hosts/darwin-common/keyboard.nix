@@ -55,6 +55,14 @@
     # (0x5ac-0x24f).
     "1452-591-0" = swapCommandControl;
 
+    # Rainy 75-1 (0x245a-0x8276).
+    "9306-33398-0" = with key; [
+      [leftControl leftCommand]
+      [leftCommand leftControl]
+      [rightControl rightCommand]
+      [rightCommand rightControl]
+    ];
+
     # Logitech Bolt receiver with a Windows-layout keyboard: Ctrl is Command,
     # Win is Option, Alt is Control, on both sides.
     "1133-50504-0" = with key; [

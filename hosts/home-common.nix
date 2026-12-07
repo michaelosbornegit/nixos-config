@@ -201,7 +201,17 @@ in {
         command_timeout = 500;
         # Explicit modules avoid scanning for unrelated language and cloud tools.
         # Keep the first line left-aligned so terminal resizing can reflow it.
-        format = "$time$directory$git_branch$git_status$nodejs$python$cmd_duration$status$jobs$nix_shell$direnv$line_break$character";
+        format = "$time$username$hostname$directory$git_branch$git_status$nodejs$python$cmd_duration$status$jobs$nix_shell$direnv$line_break$character";
+        username = {
+          format = "[ $user@]($style)";
+          style_user = "fg:#ffffff bg:#30343b";
+          style_root = "fg:#ffffff bg:#30343b";
+        };
+        hostname = {
+          ssh_only = true;
+          format = "[$hostname ]($style)";
+          style = "fg:#ffffff bg:#30343b";
+        };
         directory = {
           format = "[ $path ]($style)";
           style = "fg:#ffffff bg:#086fe0";

@@ -208,11 +208,11 @@ in {
         };
         git_branch = {
           format = "[ $branch ]($style)";
-          style = "fg:#ffffff bg:#cb4918";
+          style = "fg:#ffffff bg:#28743d";
         };
         git_status = {
           format = "[($all_status$ahead_behind )]($style)";
-          style = "fg:#ffffff bg:#cb4918";
+          style = "fg:#ffffff bg:#28743d";
           modified = "!$count";
           staged = "+$count";
           untracked = "?$count";

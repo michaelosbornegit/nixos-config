@@ -53,7 +53,7 @@ block() {
 if [ -n "$short_cwd" ] || [ -n "$git_branch" ]; then
   [ -n "$short_cwd" ] && block '8;111;224' "$short_cwd"
   if [ -n "$git_branch" ]; then
-    block '203;73;24' "$git_branch${git_status:+ $git_status}"
+    block '40;116;61' "$git_branch${git_status:+ $git_status}"
   fi
   printf '\n'
 fi

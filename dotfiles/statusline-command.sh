@@ -36,8 +36,8 @@ if [ -n "$cwd" ] && git -C "$cwd" -c core.fsmonitor=false rev-parse --git-dir >/
     if [ -n "$upstream" ]; then
       ahead=$(git -C "$cwd" -c core.fsmonitor=false rev-list --count "@{upstream}..HEAD" 2>/dev/null || echo 0)
       behind=$(git -C "$cwd" -c core.fsmonitor=false rev-list --count "HEAD..@{upstream}" 2>/dev/null || echo 0)
-      [ "$ahead" -gt 0 ] 2>/dev/null  && status_flags="${status_flags:+${status_flags} }↑${ahead}"
-      [ "$behind" -gt 0 ] 2>/dev/null && status_flags="${status_flags:+${status_flags} }↓${behind}"
+      [ "$ahead" -gt 0 ] 2>/dev/null  && status_flags="${status_flags:+${status_flags} }^${ahead}"
+      [ "$behind" -gt 0 ] 2>/dev/null && status_flags="${status_flags:+${status_flags} }v${behind}"
     fi
 
     git_status="$status_flags"
@@ -53,9 +53,9 @@ parts=()
 # Git branch + status segment (branch in magenta, status indicators in yellow)
 if [ -n "$git_branch" ]; then
   if [ -n "$git_status" ]; then
-    parts+=("$(printf '\033[33m%s\033[0m \033[35m \033[0m%s' "$git_status" "$git_branch")")
+    parts+=("$(printf '\033[35mgit:%s\033[0m \033[33m%s\033[0m' "$git_branch" "$git_status")")
   else
-    parts+=("$(printf '\033[35m \033[0m%s' "$git_branch")")
+    parts+=("$(printf '\033[35mgit:%s\033[0m' "$git_branch")")
   fi
 fi
 

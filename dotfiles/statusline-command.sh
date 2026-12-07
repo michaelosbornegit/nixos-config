@@ -53,7 +53,7 @@ block() {
 if [ -n "$short_cwd" ] || [ -n "$git_branch" ]; then
   [ -n "$short_cwd" ] && block '8;111;224' "$short_cwd"
   if [ -n "$git_branch" ]; then
-    block '241;108;18' "$git_branch${git_status:+ $git_status}"
+    block '203;73;24' "$git_branch${git_status:+ $git_status}"
   fi
   printf '\n'
 fi
@@ -64,13 +64,13 @@ if [ -n "$used_pct" ] || [ -n "$session_name" ] || [ -n "$model" ]; then
     if [ "$pct_int" -ge 80 ] 2>/dev/null; then
       ctx_color='166;49;49'
     elif [ "$pct_int" -ge 50 ] 2>/dev/null; then
-      ctx_color='215;162;43'
+      ctx_color='149;112;30'
     else
-      ctx_color='105;189;121'
+      ctx_color='72;130;84'
     fi
     block "$ctx_color" "ctx ${used_pct}%"
   fi
-  [ -n "$session_name" ] && block '54;159;198' "$session_name"
-  [ -n "$model" ] && block '114;121;130' "$model"
+  [ -n "$session_name" ] && block '43;126;158' "$session_name"
+  [ -n "$model" ] && block '112;118;127' "$model"
   printf '\n'
 fi

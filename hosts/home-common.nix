@@ -208,11 +208,11 @@ in {
         };
         git_branch = {
           format = "[ $branch ]($style)";
-          style = "fg:#ffffff bg:#f16c12";
+          style = "fg:#ffffff bg:#cb4918";
         };
         git_status = {
           format = "[($all_status$ahead_behind )]($style)";
-          style = "fg:#ffffff bg:#f16c12";
+          style = "fg:#ffffff bg:#cb4918";
           modified = "!$count";
           staged = "+$count";
           untracked = "?$count";
@@ -224,23 +224,23 @@ in {
         nodejs = {
           symbol = "node ";
           format = "[ $symbol$version ]($style)";
-          style = "fg:#ffffff bg:#69bd79";
+          style = "fg:#ffffff bg:#488254";
         };
         python = {
           symbol = "py ";
           format = "[ $symbol$version( $virtualenv) ]($style)";
-          style = "fg:#ffffff bg:#d7a22b";
+          style = "fg:#ffffff bg:#7652bf";
         };
         time = {
           disabled = false;
           time_format = "%I:%M:%S %p";
           format = "[ $time ]($style)";
-          style = "fg:#ffffff bg:#727982";
+          style = "fg:#ffffff bg:#70767f";
         };
         cmd_duration = {
           min_time = 2000;
           format = "[ $duration ]($style)";
-          style = "fg:#ffffff bg:#aa8d73";
+          style = "fg:#ffffff bg:#a14580";
         };
         status = {
           disabled = false;
@@ -250,17 +250,17 @@ in {
         jobs = {
           symbol = "jobs ";
           format = "[ $symbol$number ]($style)";
-          style = "fg:#ffffff bg:#369fc6";
+          style = "fg:#ffffff bg:#2b7e9e";
         };
         nix_shell = {
           symbol = "nix ";
           format = "[ $symbol$state( $name) ]($style)";
-          style = "fg:#ffffff bg:#8ab9d9";
+          style = "fg:#ffffff bg:#5b798f";
         };
         direnv = {
           disabled = false;
           format = "[ direnv $loaded/$allowed ]($style)";
-          style = "fg:#ffffff bg:#f16c12";
+          style = "fg:#ffffff bg:#c1560e";
         };
         character = {
           success_symbol = "[>](bold green)";

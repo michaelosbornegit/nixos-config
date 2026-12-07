@@ -7,6 +7,9 @@
 #   osadmit --outbound-only <name>      mackerel-style: may SSH out, nothing
 #                                       SSHes in, no secrets; paste its key
 #   osrevoke <name>                     also drops it from every group
+#   ospushkeys                          rewrite authorized_keys on machines
+#                                       that can't run this config (cirrus);
+#                                       osadmit and osrevoke run it too
 #
 # A machine's secrets key is its SSH host key (converted with ssh-to-age), so
 # admitting needs only public keys from it. Both scripts edit and push the
@@ -115,6 +118,51 @@
     }
   '';
 
+  # ospushkeys: machines that can't run this config get their authorized_keys
+  # written from the users list in ssh-keys.json, replacing whatever was
+  # there. Each is tried as <name> (Tailscale) and then <name>.local (LAN).
+  ospushkeys = pkgs.writeShellApplication {
+    name = "ospushkeys";
+    runtimeInputs = with pkgs; [jq openssh diffutils gawk];
+    text = ''
+      CONFIG="''${NIXOS_CONFIG_DIR:-$HOME/development/repos/nixos-config}"
+      KEYS="$CONFIG/hosts/ssh-keys.json"
+      die() { echo "ospushkeys: $*" >&2; exit 1; }
+      step() { echo "→ $*"; }
+
+      # name|account|authorized_keys path
+      targets=(
+        "cirrus|root|/boot/config/ssh/root/authorized_keys"
+      )
+
+      keys=$(jq -r '.users[]' "$KEYS")
+      [ -n "$keys" ] || die "no user keys in $KEYS"
+      own=$(cut -d' ' -f1-2 "$HOME/.ssh/id_ed25519.pub")
+      grep -qF "$own" <<<"$keys" || die "this machine's key isn't in $KEYS, so pushing would lock it out"
+
+      ok=0
+      for t in "''${targets[@]}"; do
+        IFS='|' read -r name account path <<<"$t"
+        dest=""
+        for h in "$name" "$name.local"; do
+          if ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$account@$h" true 2>/dev/null; then dest="$account@$h"; break; fi
+        done
+        if [ -z "$dest" ]; then echo "skipped $name: can't log in to it" >&2; ok=1; continue; fi
+
+        old=$(ssh -n "$dest" "cat '$path' 2>/dev/null" || true)
+        if [ "$old" = "$keys" ]; then step "$name: already up to date"; continue; fi
+        diff <(awk '{ print $NF }' <<<"$old" | sort) <(awk '{ print $NF }' <<<"$keys" | sort) \
+          | awk -v n="$name" '/^[<>]/ { print "  " n ": " ($1 == "<" ? "remove " : "add    ") $2 }' || true
+        # Keep the previous file as .prev, swap the new one in atomically.
+        # shellcheck disable=SC2029 # $path is meant to expand here
+        ssh "$dest" "f='$path'; cat > \"\$f.new\" && chmod 600 \"\$f.new\" && { [ ! -f \"\$f\" ] || cp -p \"\$f\" \"\$f.prev\"; } && mv \"\$f.new\" \"\$f\"" <<<"$keys"
+        ssh -n -o BatchMode=yes "$dest" true || die "$name: can't log in after the push. The old file is at $path.prev"
+        step "$name: authorized_keys updated ($(wc -l <<<"$keys") keys)"
+      done
+      exit "$ok"
+    '';
+  };
+
   osadmit = pkgs.writeShellApplication {
     name = "osadmit";
     runtimeInputs = with pkgs; [git jq openssh sops ssh-to-age gawk findutils];
@@ -146,6 +194,7 @@
         [ "$ok" = y ] || die "cancelled"
         set_key users "$name" "$userkey"
         commit_config "feat: admit $name (outbound only)"
+        ${ospushkeys}/bin/ospushkeys || echo "Run ospushkeys once those machines are reachable."
         step "committed in nixos-config. Next: push, then osupgrade on stratus and fractus."
         exit 0
       fi
@@ -184,6 +233,7 @@
       set_key hosts "$name" "$hostkey"
       set_key users "$name" "$userkey"
       commit_config "feat: admit $name"
+      ${ospushkeys}/bin/ospushkeys || echo "Run ospushkeys once those machines are reachable."
       step "nixos-config: keys added, nix-secrets bumped, committed (not pushed)"
       echo "Next: push, then osupgrade on every machine (at least stratus and $name)."
     '';
@@ -215,11 +265,12 @@
       tmp=$(mktemp)
       jq --arg n "$name" 'del(.hosts[$n], .users[$n])' "$KEYS" > "$tmp" && mv "$tmp" "$KEYS"
       commit_config "feat: revoke $name"
+      ${ospushkeys}/bin/ospushkeys || echo "Run ospushkeys once those machines are reachable."
       step "nixos-config: keys removed, committed (not pushed)"
       echo "Next: push, then osupgrade on the machines you still have."
       echo "$name still has any secrets it already decrypted: change the ones that matter."
     '';
   };
 in {
-  home.packages = [osadmit osrevoke];
+  home.packages = [osadmit osrevoke ospushkeys];
 }

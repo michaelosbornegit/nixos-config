@@ -5,6 +5,7 @@
     ./remote-access.nix
     ./secrets.nix
     ../personal.nix
+    ./vpn.nix
   ];
 
   networking = {

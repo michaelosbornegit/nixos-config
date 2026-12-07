@@ -25,6 +25,12 @@
       NSGlassBuddyTintAmount = 0.5;
     };
 
+    # Rex app settings (init.lua's rex.set doesn't cover these yet).
+    # Settings > Terminal > Colors > Improve text contrast: off.
+    CustomUserPreferences."com.superlogical.rex" = {
+      "Workspace.terminalImproveTextContrast" = false;
+    };
+
     dock = {
       autohide = true;
       tilesize = 47;

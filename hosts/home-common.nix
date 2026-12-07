@@ -219,7 +219,7 @@ in {
         nodejs = {
           symbol = "node ";
           format = "[ $symbol$version ]($style)";
-          style = "fg:#ffffff bg:#a6d79e";
+          style = "fg:#ffffff bg:#69bd79";
         };
         python = {
           symbol = "py ";

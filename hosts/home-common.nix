@@ -200,7 +200,7 @@ in {
         right_format = "$time";
         os = {
           disabled = false;
-          format = "[ $symbol ]($style) ";
+          format = "[ $symbol ]($style)";
           style = "fg:#202020 bg:#b0b8c2";
           symbols = {
             Macos = "";
@@ -209,7 +209,7 @@ in {
           };
         };
         directory = {
-          format = "[   $path ]($style) ";
+          format = "[  $path ]($style)";
           style = "fg:#17212b bg:#73b8ed";
         };
         git_branch = {
@@ -218,55 +218,55 @@ in {
           style = "fg:#252015 bg:#e3bd68";
         };
         git_status = {
-          format = "[($all_status$ahead_behind )]($style) ";
+          format = "[($all_status$ahead_behind )]($style)";
           style = "fg:#252015 bg:#e3bd68";
-          modified = "!$count ";
-          staged = "+$count ";
-          untracked = "?$count ";
-          deleted = "✘$count ";
-          ahead = "↑$count ";
-          behind = "↓$count ";
-          diverged = "↑$ahead_count ↓$behind_count ";
+          modified = "!$count";
+          staged = "+$count";
+          untracked = "?$count";
+          deleted = "✘$count";
+          ahead = "↑$count";
+          behind = "↓$count";
+          diverged = "↑$ahead_count↓$behind_count";
         };
         nodejs = {
           symbol = " ";
-          format = "[ $symbol$version ]($style) ";
+          format = "[ $symbol$version ]($style)";
           style = "fg:#17251a bg:#a6d79e";
         };
         python = {
           symbol = " ";
-          format = "[ $symbol$version( $virtualenv) ]($style) ";
+          format = "[ $symbol$version( $virtualenv) ]($style)";
           style = "fg:#252015 bg:#ead88e";
         };
         time = {
           disabled = false;
           time_format = "%I:%M:%S %p";
-          format = "[   $time ]($style)";
+          format = "[  $time ]($style)";
           style = "fg:#202020 bg:#b0b8c2";
         };
         cmd_duration = {
           min_time = 2000;
-          format = "[   $duration ]($style) ";
+          format = "[  $duration ]($style)";
           style = "fg:#252015 bg:#d9d4c5";
         };
         status = {
           disabled = false;
-          format = "[ ✘ $status ]($style) ";
+          format = "[ ✘ $status ]($style)";
           style = "fg:#ffffff bg:#a63131";
         };
         jobs = {
           symbol = " ";
-          format = "[ $symbol$number ]($style) ";
+          format = "[ $symbol$number ]($style)";
           style = "fg:#18212a bg:#8ab9d9";
         };
         nix_shell = {
           symbol = " ";
-          format = "[ $symbol$state( $name) ]($style) ";
+          format = "[ $symbol$state( $name) ]($style)";
           style = "fg:#18212a bg:#8ab9d9";
         };
         direnv = {
           disabled = false;
-          format = "[ direnv $loaded/$allowed ]($style) ";
+          format = "[ direnv $loaded/$allowed ]($style)";
           style = "fg:#252015 bg:#e3bd68";
         };
         character = {

@@ -199,15 +199,15 @@ in {
         format = "$time$directory$git_branch$git_status$nodejs$python$cmd_duration$status$jobs$nix_shell$direnv$line_break$character";
         directory = {
           format = "[ $path ]($style)";
-          style = "fg:#ffffff bg:#245f99";
+          style = "fg:#17212b bg:#73b8ed";
         };
         git_branch = {
           format = "[ $branch ]($style)";
-          style = "fg:#ffffff bg:#795600";
+          style = "fg:#252015 bg:#e3bd68";
         };
         git_status = {
           format = "[($all_status$ahead_behind )]($style)";
-          style = "fg:#ffffff bg:#795600";
+          style = "fg:#252015 bg:#e3bd68";
           modified = "!$count";
           staged = "+$count";
           untracked = "?$count";
@@ -219,23 +219,23 @@ in {
         nodejs = {
           symbol = "node ";
           format = "[ $symbol$version ]($style)";
-          style = "fg:#ffffff bg:#286332";
+          style = "fg:#17251a bg:#a6d79e";
         };
         python = {
           symbol = "py ";
           format = "[ $symbol$version( $virtualenv) ]($style)";
-          style = "fg:#ffffff bg:#805b16";
+          style = "fg:#252015 bg:#ead88e";
         };
         time = {
           disabled = false;
           time_format = "%I:%M:%S %p";
           format = "[ $time ]($style)";
-          style = "fg:#ffffff bg:#505965";
+          style = "fg:#202020 bg:#b0b8c2";
         };
         cmd_duration = {
           min_time = 2000;
           format = "[ $duration ]($style)";
-          style = "fg:#ffffff bg:#625d50";
+          style = "fg:#252015 bg:#d9d4c5";
         };
         status = {
           disabled = false;
@@ -245,17 +245,17 @@ in {
         jobs = {
           symbol = "jobs ";
           format = "[ $symbol$number ]($style)";
-          style = "fg:#ffffff bg:#654f81";
+          style = "fg:#18212a bg:#8ab9d9";
         };
         nix_shell = {
           symbol = "nix ";
           format = "[ $symbol$state( $name) ]($style)";
-          style = "fg:#ffffff bg:#30607f";
+          style = "fg:#18212a bg:#8ab9d9";
         };
         direnv = {
           disabled = false;
           format = "[ direnv $loaded/$allowed ]($style)";
-          style = "fg:#ffffff bg:#795600";
+          style = "fg:#252015 bg:#e3bd68";
         };
         character = {
           success_symbol = "[>](bold green)";

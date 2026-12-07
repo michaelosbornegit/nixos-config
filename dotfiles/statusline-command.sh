@@ -53,9 +53,9 @@ parts=()
 # Git branch + status segment (branch in magenta, status indicators in yellow)
 if [ -n "$git_branch" ]; then
   if [ -n "$git_status" ]; then
-    parts+=("$(printf '\033[35mgit:%s\033[0m \033[33m%s\033[0m' "$git_branch" "$git_status")")
+    parts+=("$(printf '\033[35m%s\033[0m \033[33m%s\033[0m' "$git_branch" "$git_status")")
   else
-    parts+=("$(printf '\033[35mgit:%s\033[0m' "$git_branch")")
+    parts+=("$(printf '\033[35m%s\033[0m' "$git_branch")")
   fi
 fi
 

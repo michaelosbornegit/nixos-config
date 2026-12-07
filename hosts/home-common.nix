@@ -212,8 +212,7 @@ in {
           style = "fg:#17212b bg:#73b8ed";
         };
         git_branch = {
-          symbol = "git:";
-          format = "[ $symbol$branch ]($style)";
+          format = "[ $branch ]($style)";
           style = "fg:#252015 bg:#e3bd68";
         };
         git_status = {

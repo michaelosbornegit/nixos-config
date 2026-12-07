@@ -389,8 +389,6 @@ in {
           "terminal.integrated.defaultProfile.linux" = "zsh";
           "terminal.integrated.defaultProfile.osx" = "zsh";
           "terminal.integrated.fontFamily" = "MesloLGS NF";
-          # Allow sudo to work in integrated terminal
-          "terminal.integrated.allowChmod" = false;
           # trust all files
           "security.workspace.trust.untrustedFiles" = "open";
           # commit all changes when there are no staged changes
@@ -407,6 +405,8 @@ in {
           "chat.tools.global.autoApprove" = true;
           # don't prompt when opening files via file:// protocol
           "security.promptForLocalFileProtocolHandling" = false;
+          # same for remote (vscode-remote://) links, e.g. from `code` in a Rex pane
+          "security.promptForRemoteFileProtocolHandling" = false;
         };
       };
     };

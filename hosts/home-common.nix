@@ -94,7 +94,6 @@ in {
 
     file =
       {
-        ".p10k-config".source = ../dotfiles/.p10k-config;
         # mkOutOfStoreSymlink rather than a store copy so theme and keybind tweaks
         # take effect on Ghostty reload and flow back to git, with no rebuild.
         ".config/ghostty/config".source = config.lib.file.mkOutOfStoreSymlink "${dotfilesPath}/.config/ghostty/config";
@@ -115,7 +114,6 @@ in {
       // skillLinks ".codex/skills";
 
     packages = with pkgs; [
-      zsh-powerlevel10k # zsh theme
       zsh-forgit # zsh forgit integration
       zsh-fzf-tab # zsh fzf tab completion
       ripgrep # for searching
@@ -190,6 +188,37 @@ in {
 
   # PROGRAMS
   programs = {
+    starship = {
+      enable = true;
+      enableZshIntegration = true;
+      settings = {
+        add_newline = true;
+        command_timeout = 500;
+        # Explicit modules avoid scanning for unrelated language and cloud tools.
+        # Keep the first line left-aligned so terminal resizing can reflow it.
+        format = "$os$directory$git_branch$git_status$cmd_duration$status$jobs$nix_shell$direnv$line_break$character";
+        os = {
+          disabled = false;
+          format = "[$symbol]($style) ";
+          style = "bold blue";
+        };
+        directory.style = "bold cyan";
+        git_branch.style = "bold purple";
+        git_status.style = "bold yellow";
+        cmd_duration.min_time = 2000;
+        status = {
+          disabled = false;
+          format = "[✘ $status]($style) ";
+        };
+        jobs.disabled = false;
+        direnv.disabled = false;
+        character = {
+          success_symbol = "[❯](bold green)";
+          error_symbol = "[❯](bold red)";
+        };
+      };
+    };
+
     zsh = {
       enable = true;
       enableCompletion = true;
@@ -234,19 +263,11 @@ in {
         ''
           # Prevent zsh-hist from rewriting multiline history into literal \n.
           zstyle ':hist:*' auto-format no
-          source ~/.p10k-config
           source ${pkgs.zsh-fzf-tab}/share/fzf-tab/fzf-tab.zsh
           source ${pkgs.zsh-forgit}/share/zsh/zsh-forgit/forgit.plugin.zsh
         ''
       ];
 
-      plugins = [
-        {
-          name = "powerlevel10k";
-          src = pkgs.zsh-powerlevel10k;
-          file = "share/zsh-powerlevel10k/powerlevel10k.zsh-theme";
-        }
-      ];
     };
 
     fzf.enable = true;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Claude Code status line — mirrors Powerlevel10k prompt style
+# Claude Code status line — shares the Starship prompt directory and Git colours
 
 input=$(cat)
 

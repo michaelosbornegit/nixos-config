@@ -196,7 +196,8 @@ in {
         command_timeout = 500;
         # Explicit modules avoid scanning for unrelated language and cloud tools.
         # Keep the first line left-aligned so terminal resizing can reflow it.
-        format = "$os$directory$git_branch$git_status$cmd_duration$status$jobs$nix_shell$direnv$line_break$character";
+        format = "$os$directory$git_branch$git_status$nodejs$python$cmd_duration$status$jobs$nix_shell$direnv$line_break$character";
+        right_format = "$time";
         os = {
           disabled = false;
           format = "[ $symbol ]($style) ";
@@ -226,6 +227,22 @@ in {
           ahead = "↑$count ";
           behind = "↓$count ";
           diverged = "↑$ahead_count ↓$behind_count ";
+        };
+        nodejs = {
+          symbol = " ";
+          format = "[ $symbol$version ]($style) ";
+          style = "fg:#17251a bg:#a6d79e";
+        };
+        python = {
+          symbol = " ";
+          format = "[ $symbol$version( $virtualenv) ]($style) ";
+          style = "fg:#252015 bg:#ead88e";
+        };
+        time = {
+          disabled = false;
+          time_format = "%I:%M:%S %p";
+          format = "[   $time ]($style)";
+          style = "fg:#202020 bg:#b0b8c2";
         };
         cmd_duration = {
           min_time = 2000;

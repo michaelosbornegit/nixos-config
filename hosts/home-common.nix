@@ -198,15 +198,15 @@ in {
         # Keep the first line left-aligned so terminal resizing can reflow it.
         format = "$time$directory$git_branch$git_status$nodejs$python$cmd_duration$status$jobs$nix_shell$direnv$line_break$character";
         directory = {
-          format = "[ $path]($style)";
+          format = "[ $path ]($style)";
           style = "fg:#ffffff bg:#245f99";
         };
         git_branch = {
-          format = "[ $branch]($style)";
+          format = "[ $branch ]($style)";
           style = "fg:#ffffff bg:#795600";
         };
         git_status = {
-          format = "[( $all_status$ahead_behind)]($style)";
+          format = "[($all_status$ahead_behind )]($style)";
           style = "fg:#ffffff bg:#795600";
           modified = "!$count";
           staged = "+$count";
@@ -218,43 +218,43 @@ in {
         };
         nodejs = {
           symbol = "node ";
-          format = "[ $symbol$version]($style)";
+          format = "[ $symbol$version ]($style)";
           style = "fg:#ffffff bg:#286332";
         };
         python = {
           symbol = "py ";
-          format = "[ $symbol$version( $virtualenv)]($style)";
+          format = "[ $symbol$version( $virtualenv) ]($style)";
           style = "fg:#ffffff bg:#805b16";
         };
         time = {
           disabled = false;
           time_format = "%I:%M:%S %p";
-          format = "[ $time]($style)";
+          format = "[ $time ]($style)";
           style = "fg:#ffffff bg:#505965";
         };
         cmd_duration = {
           min_time = 2000;
-          format = "[ $duration]($style)";
+          format = "[ $duration ]($style)";
           style = "fg:#ffffff bg:#625d50";
         };
         status = {
           disabled = false;
-          format = "[ exit $status]($style)";
+          format = "[ exit $status ]($style)";
           style = "fg:#ffffff bg:#a63131";
         };
         jobs = {
           symbol = "jobs ";
-          format = "[ $symbol$number]($style)";
+          format = "[ $symbol$number ]($style)";
           style = "fg:#ffffff bg:#654f81";
         };
         nix_shell = {
           symbol = "nix ";
-          format = "[ $symbol$state( $name)]($style)";
+          format = "[ $symbol$state( $name) ]($style)";
           style = "fg:#ffffff bg:#30607f";
         };
         direnv = {
           disabled = false;
-          format = "[ direnv $loaded/$allowed]($style)";
+          format = "[ direnv $loaded/$allowed ]($style)";
           style = "fg:#ffffff bg:#795600";
         };
         character = {

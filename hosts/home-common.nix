@@ -224,7 +224,7 @@ in {
         python = {
           symbol = "py ";
           format = "[ $symbol$version( $virtualenv) ]($style)";
-          style = "fg:#ffffff bg:#ead88e";
+          style = "fg:#ffffff bg:#d7a22b";
         };
         time = {
           disabled = false;
@@ -235,7 +235,7 @@ in {
         cmd_duration = {
           min_time = 2000;
           format = "[ $duration ]($style)";
-          style = "fg:#ffffff bg:#d9d4c5";
+          style = "fg:#ffffff bg:#aa8d73";
         };
         status = {
           disabled = false;
@@ -245,7 +245,7 @@ in {
         jobs = {
           symbol = "jobs ";
           format = "[ $symbol$number ]($style)";
-          style = "fg:#ffffff bg:#8ab9d9";
+          style = "fg:#ffffff bg:#369fc6";
         };
         nix_shell = {
           symbol = "nix ";

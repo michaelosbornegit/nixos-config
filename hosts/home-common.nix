@@ -325,7 +325,8 @@ in {
     eza = {
       enable = true;
       colors = "always";
-      icons = "auto";
+      icons = "never";
+      extraOptions = ["--classify"];
     };
 
     vscode = {

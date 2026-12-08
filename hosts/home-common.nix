@@ -12,6 +12,29 @@
   # Path to dotfiles in the repo - symlinks point here so edits flow back to git
   dotfilesPath = "${config.home.homeDirectory}/development/repos/nixos-config/dotfiles";
 
+  # VS Code extensions. Also installed on any host opened over Remote-SSH
+  # (remote.SSH.defaultExtensions), since that server keeps its own extension
+  # folder (~/.vscode-server/extensions) separate from the desktop app's.
+  vscodeExtensions = with pkgs.vscode-extensions; [
+    ms-azuretools.vscode-containers
+    ms-vscode-remote.remote-ssh
+    ms-vscode-remote.remote-containers
+    jnoortheen.nix-ide
+    ms-python.python
+    mechatroner.rainbow-csv
+    github.vscode-pull-request-github
+    dbaeumer.vscode-eslint
+    eamodio.gitlens
+    johnpapa.vscode-peacock
+    mkhl.direnv
+    ms-python.vscode-pylance
+    anthropic.claude-code
+  ];
+  # Remote-* extensions run on the local machine only, so they're not sent to remotes.
+  vscodeRemoteExtensions =
+    map (e: e.vscodeExtUniqueId)
+    (lib.filter (e: e.vscodeExtPublisher != "ms-vscode-remote") vscodeExtensions);
+
   # Skills published from this (public) repo. Each is linked individually so
   # ~/.claude/skills and ~/.codex/skills stay real directories: anything tools
   # write there (skill sync, Codex .system/, work skills) never lands in git.
@@ -408,7 +431,6 @@ in {
           source ${pkgs.zsh-forgit}/share/zsh/zsh-forgit/forgit.plugin.zsh
         ''
       ];
-
     };
 
     fzf.enable = true;
@@ -428,21 +450,7 @@ in {
     vscode = {
       enable = true;
       profiles.default = {
-        extensions = with pkgs.vscode-extensions; [
-          ms-azuretools.vscode-docker
-          ms-vscode-remote.remote-ssh
-          ms-vscode-remote.remote-containers
-          bbenoist.nix
-          ms-python.python
-          mechatroner.rainbow-csv
-          github.vscode-pull-request-github
-          dbaeumer.vscode-eslint
-          eamodio.gitlens
-          johnpapa.vscode-peacock
-          mkhl.direnv
-          ms-python.vscode-pylance
-          anthropic.claude-code
-        ];
+        extensions = vscodeExtensions;
         userSettings = {
           "update.mode" = "none";
           "workbench.colorTheme" = "Light Modern";
@@ -467,6 +475,12 @@ in {
           "security.promptForLocalFileProtocolHandling" = false;
           # same for remote (vscode-remote://) links, e.g. from `code` in a Rex pane
           "security.promptForRemoteFileProtocolHandling" = false;
+          # install the same extensions on hosts opened over Remote-SSH
+          "remote.SSH.defaultExtensions" = vscodeRemoteExtensions;
+          # Nix IDE: use the nixd language server, formatting with alejandra
+          "nix.enableLanguageServer" = true;
+          "nix.serverPath" = "${pkgs.nixd}/bin/nixd";
+          "nix.serverSettings".nixd.formatting.command = ["${pkgs.alejandra}/bin/alejandra"];
         };
       };
     };

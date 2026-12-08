@@ -7,11 +7,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795380353,
-        "narHash": "sha256-1Ac6Lowb5OM5Jcz/oqVq33ExqPJyZ1cR/8YJ40Vu4Kg=",
+        "lastModified": 1796696098,
+        "narHash": "sha256-unYRiwXq/NcBWEumZZiMW7zf1RGfe2i8kMz1ilpa2l4=",
         "ref": "main",
-        "rev": "c72a2f14becab68832ef6e8468ea07522be3e7c9",
-        "revCount": 12,
+        "rev": "b5c462256df337ef6bf5e6055c42885eeadda9b1",
+        "revCount": 13,
         "type": "git",
         "url": "https://github.com/michaelosbornegit/aut"
       },

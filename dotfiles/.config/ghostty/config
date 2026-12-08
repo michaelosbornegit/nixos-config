@@ -6,5 +6,10 @@ keybind = ctrl+d=new_split:right
 keybind = ctrl+shift+d=new_split:down
 keybind = ctrl+w=close_surface
 
+# ssh from a Ghostty shell installs Ghostty's terminfo on the remote (falls back
+# to TERM=xterm-256color if it can't) and forwards COLORTERM/TERM_PROGRAM.
+# A config reload isn't enough: quit and relaunch Ghostty to pick this up.
+shell-integration-features = ssh-env,ssh-terminfo
+
 # macOS: the app comes from Homebrew and updates itself (ignored on Linux).
 auto-update = download

@@ -388,9 +388,9 @@ in {
                   case "$rex_host:$rex_client" in
                     stratus:mackerel|stratus:fractus|fractus:mackerel|fractus:stratus|mackerel:fractus|mackerel:stratus)
                       rex_target="''${rex_target:A}"
-                      # Directories end in a slash so VS Code opens them as a folder;
-                      # files keep their bare path so VS Code opens the file.
-                      rex_url="$(${pkgs.python3}/bin/python3 -c 'import os, sys, urllib.parse; p = sys.argv[2]; p = p.rstrip("/") + "/" if os.path.isdir(p) else p; print("vscode://vscode-remote/ssh-remote+" + urllib.parse.quote(sys.argv[1], safe="") + urllib.parse.quote(p, safe="/"))' "$rex_host" "$rex_target")" || return
+                      # VS Code opens a vscode-remote link as a folder unless its path
+                      # ends in :line, so directories end in a slash and files get :1.
+                      rex_url="$(${pkgs.python3}/bin/python3 -c 'import os, sys, urllib.parse; p = sys.argv[2]; p = p.rstrip("/") + "/" if os.path.isdir(p) else p + ":1"; print("vscode://vscode-remote/ssh-remote+" + urllib.parse.quote(sys.argv[1], safe="") + urllib.parse.quote(p, safe="/"))' "$rex_host" "$rex_target")" || return
                       command rex -C "$rex_owner" open "$rex_url"
                       return $?
                       ;;

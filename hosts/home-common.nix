@@ -340,6 +340,10 @@ in {
         osupgrade = lib.mkIf (!pkgs.stdenv.hostPlatform.isDarwin) "(cd ~/development/repos/nixos-config && (nix flake archive --no-update-lock-file >/dev/null || true) && sudo nixos-rebuild switch --flake .#$(hostname) && { ! command -v flatpak >/dev/null || flatpak update -y; })";
         osclean = "sudo nix-collect-garbage -d && nix-collect-garbage -d";
         osoptimize = "sudo nix-store --optimize";
+        # Agents in yolo mode. `co` shadows RCS's check-out command, which
+        # none of these hosts install; `command co` still reaches it if needed.
+        cl = "claude --dangerously-skip-permissions";
+        co = "codex";
       };
 
       initContent = lib.mkMerge [
@@ -361,7 +365,7 @@ in {
           # an alias so other shell functions (codex-vercel in
           # vercel-ai-gateway.nix) can call it normally.
           codex() {
-            npx @openai/codex@latest --dangerously-bypass-approvals-and-sandbox "$@"
+            npx @openai/codex@latest --yolo "$@"
           }
 
           # In a remote Rex pane, open a directory in VS Code on the client

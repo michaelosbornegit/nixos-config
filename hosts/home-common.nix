@@ -67,10 +67,11 @@
       step "Ghostty tint (Codex)" "$tint" codex
 
       # Rex comes from Homebrew on Macs and from its Home Manager module on
-      # stratus; machines without it are skipped.
+      # stratus; machines without it are skipped. Session naming is off: Cumulus
+      # names its own tabs, and the instruction would rename its shared sessions.
       rex="$(PATH="$PATH:/opt/homebrew/bin:$HOME/.nix-profile/bin:/etc/profiles/per-user/$(id -un)/bin" command -v rex || true)"
       if [ -n "$rex" ]; then
-        step "Rex" "$rex" --autostart=false --color=never skill setup
+        step "Rex" "$rex" --autostart=false --color=never skill setup --session-naming=false
       else
         echo "agent-hooks-sync: rex not installed, skipping its hooks"
       fi

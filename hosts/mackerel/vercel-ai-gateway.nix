@@ -56,12 +56,6 @@
   keychainService = "Vercel AI Gateway";
   keychainAccount = "vercel-ai-gateway";
 
-  # Team a freshly created named key lands in unless --scope overrides it.
-  # This machine's ambient `vercel` CLI scope is a client team, but every
-  # existing coding-agent key actually lives under blank-metal, so that — not
-  # the CLI's ambient default — is what we default to here.
-  defaultKeyTeam = "blank-metal";
-
   pickerLib = pkgs.writeText "vercel-ai-gateway-picker-lib.sh" (builtins.readFile ./vercel-ai-gateway/picker-lib.sh);
 
   # Formats the Gateway's model list into the picker's cache: one row per
@@ -106,6 +100,22 @@
       index_file="$state_dir/keys.tsv"
       mkdir -p "$state_dir"
 
+      # The team a new or adopted key lands in unless --scope/[team] names
+      # one. It lives in a local file, not this public repo, and is used
+      # instead of the vercel CLI's ambient scope, which can be the wrong team.
+      team_file="$state_dir/default-team"
+      default_team() {
+        local t=""
+        if [[ -s "$team_file" ]]; then
+          t="$(head -n1 "$team_file")"
+        fi
+        if [[ -z "$t" ]]; then
+          echo "vercel-gateway-key: no default team; pass --scope TEAM, or set one with: echo TEAM > $team_file" >&2
+          return 1
+        fi
+        printf '%s' "$t"
+      }
+
       usage() {
         echo "usage: vercel-gateway-key new <name> [--scope TEAM] [--budget N] [--expiration PERIOD] [--refresh-period PERIOD]" >&2
         echo "       vercel-gateway-key ls" >&2
@@ -114,7 +124,7 @@
       }
 
       cmd_new() {
-        local name="" team="${defaultKeyTeam}"
+        local name="" team=""
         local -a extra=()
         while (($#)); do
           case "$1" in
@@ -159,7 +169,10 @@
           usage
           exit 1
         fi
-        if [[ "$name" == *$'\t'* || "$name" == *$'\n'* ]]; then
+        if [[ -z "$team" ]]; then
+          team="$(default_team)" || exit 1
+        fi
+        if [[ "$name" == *$'\t'*|| "$name" == *$'\n'* ]]; then
           echo "vercel-gateway-key: name cannot contain tabs or newlines" >&2
           exit 1
         fi
@@ -202,7 +215,10 @@
 
       cmd_adopt_default() {
         local name="''${1:?usage: vercel-gateway-key adopt-default <name> [team]}"
-        local team="''${2:-${defaultKeyTeam}}"
+        local team="''${2:-}"
+        if [[ -z "$team" ]]; then
+          team="$(default_team)" || exit 1
+        fi
         local secret=""
         secret="$(/usr/bin/security find-generic-password -s "$keychain_service" -a "$keychain_account" -w 2>/dev/null || true)"
         if [[ -z "$secret" ]]; then

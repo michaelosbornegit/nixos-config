@@ -163,7 +163,7 @@ in {
         ".claude/ghostty-bg.conf".source = config.lib.file.mkOutOfStoreSymlink "${dotfilesPath}/ghostty-bg.conf";
         # cu, from the cumulus clone. Out-of-store so it follows the clone with no
         # rebuild; ~/.local/bin comes before macOS's own /usr/bin/cu.
-        ".local/bin/cu".source = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/development/repos/cumulus/v1/bin/cu";
+        ".local/bin/cu".source = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/development/repos/cumulus/bin/cu";
         # Claude Code status line (settings.json's statusLine.command points here).
         ".claude/statusline-command.sh".source = config.lib.file.mkOutOfStoreSymlink "${dotfilesPath}/statusline-command.sh";
       }
@@ -479,7 +479,7 @@ in {
 
     git = {
       enable = true;
-      ignores = ["**/.claude/settings.local.json"];
+      ignores = ["**/.claude/settings.local.json" ".claude/worktrees/"];
       settings = {
         user.name = "Michael Osborne";
         credential = {

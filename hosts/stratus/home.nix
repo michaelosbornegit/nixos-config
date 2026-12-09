@@ -16,7 +16,6 @@ in {
     }
     ./lazy-apps.nix
     ./roblox.nix
-    ./agent-runner.nix
     ./osadmit.nix
   ];
 

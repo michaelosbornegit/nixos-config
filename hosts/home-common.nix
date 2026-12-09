@@ -252,6 +252,9 @@ in {
 
   # PROGRAMS
   programs = {
+    # System info summary (neofetch's upstream is archived).
+    fastfetch.enable = true;
+
     starship = {
       enable = true;
       enableZshIntegration = true;

@@ -7,9 +7,6 @@
 
   system.defaults = {
     NSGlobalDomain = {
-      # Faster key repeat than the System Settings sliders allow.
-      InitialKeyRepeat = 30;
-      KeyRepeat = 12;
       # Natural scrolling off.
       "com.apple.swipescrolldirection" = false;
       # Light mode, never switching automatically (Light itself is set in

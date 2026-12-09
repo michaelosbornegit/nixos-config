@@ -1,18 +1,6 @@
 # Skills are private by default: only the ones listed here are published.
 # Keep in sync with publicSkills in hosts/home-common.nix.
 dotfiles/skills/*
-!dotfiles/skills/az-database-update/
-!dotfiles/skills/codex/
-!dotfiles/skills/create-doc/
-!dotfiles/skills/entertainment-scout/
-!dotfiles/skills/find-skills/
-!dotfiles/skills/glab/
-!dotfiles/skills/pr-review/
-!dotfiles/skills/pr-watcher/
-!dotfiles/skills/sim-debug/
-!dotfiles/skills/spawn-claude-subagent/
-!dotfiles/skills/status-sweep/
-!dotfiles/skills/todo/
 
 # Stray generated pages at the repo root
 /*.html

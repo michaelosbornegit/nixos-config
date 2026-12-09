@@ -39,20 +39,9 @@
   # ~/.claude/skills and ~/.codex/skills stay real directories: anything tools
   # write there (skill sync, Codex .system/, work skills) never lands in git.
   # To publish a skill, move it into dotfiles/skills/ and add it here and to
-  # the .gitignore allowlist.
-  publicSkills = [
-    "az-database-update"
-    "codex"
-    "create-doc"
-    "entertainment-scout"
-    "glab"
-    "pr-review"
-    "pr-watcher"
-    "sim-debug"
-    "spawn-claude-subagent"
-    "status-sweep"
-    "todo"
-  ];
+  # the .gitignore allowlist. Retired skills live in dotfiles/skills-archive/,
+  # which is never linked anywhere.
+  publicSkills = [ ];
   skillLinks = dir:
     lib.listToAttrs (map (name: {
         name = "${dir}/${name}";

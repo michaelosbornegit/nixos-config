@@ -254,11 +254,11 @@
     "nix-secrets": {
       "flake": false,
       "locked": {
-        "lastModified": 1796792337,
-        "narHash": "sha256-OX1HUi7j7QV3umsl51KDsiQe9KDlvG3Q8ELNc4b8tkI=",
+        "lastModified": 1796793710,
+        "narHash": "sha256-IJwjNg3A5UtQXrwa1R/jYgLJYRijV5vBttaQuFSiXQ4=",
         "ref": "main",
-        "rev": "dc92d9825fe26cfc04a9b3add6894b9a639e22de",
-        "revCount": 9,
+        "rev": "926cc32630b2789f533912440b9238299f1e6b98",
+        "revCount": 10,
         "type": "git",
         "url": "https://github.com/michaelosbornegit/nix-secrets"
       },
@@ -385,11 +385,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796792331,
-        "narHash": "sha256-uhfHwvtEoStGPEXUiHfGom6/r7EOV+mYSnEnhOYX9uw=",
+        "lastModified": 1796793700,
+        "narHash": "sha256-YLfqmFr5IDbUsZl9noOcshHnns4nsyrsMxQgh2Nu/nY=",
         "ref": "main",
-        "rev": "94110f4491d1c82acbdfd148af9ee0cb5bbf7f4f",
-        "revCount": 221,
+        "rev": "597608b9083aab864382e02b312724410a2d1b53",
+        "revCount": 222,
         "type": "git",
         "url": "https://github.com/michaelosbornegit/tam"
       },

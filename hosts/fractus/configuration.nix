@@ -5,7 +5,6 @@
     ./remote-access.nix
     ./secrets.nix
     ../personal.nix
-    ./tam-signing.nix
     ./vpn.nix
   ];
 

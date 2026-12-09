@@ -17,7 +17,9 @@ from pathlib import Path
 keys = (
     "accentColorMode",
     "animateStashedWindows",
+    "animateWindowResizes",
     "customAccentColor",
+    "cycleModeRestartEnabled",
     "keybinds",
     "launchAtLogin",
     "moveCursorWithWindow",
@@ -25,6 +27,7 @@ keys = (
     "previewVisibility",
     "trigger",
     "useGradient",
+    "useScreenWithCursor",
 )
 settings = plistlib.loads(subprocess.check_output([
     "/usr/bin/defaults", "export", "com.MrKai77.Loop", "-",

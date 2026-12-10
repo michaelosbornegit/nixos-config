@@ -240,6 +240,14 @@ in {
       rm -f "$tmp"
     '';
 
+    # Keep Codex configuration writable while merging just the status-line settings.
+    activation.codexStatusLine = lib.hm.dag.entryAfter ["writeBoundary"] ''
+      run ${pkgs.python3.withPackages (ps: [ps.tomlkit])}/bin/python \
+        ${dotfilesPath}/codex-statusline/configure.py \
+        "$HOME/.codex/config.toml" ${pkgs.python3}/bin/python \
+        ${dotfilesPath}/codex-statusline/provider.py
+    '';
+
     # After linkGeneration, so a hooks.json nix used to link is already gone.
     # Never fails the switch: a broken installer only warns.
     activation.agentHooks = lib.hm.dag.entryAfter ["linkGeneration" "claudeSettings"] ''

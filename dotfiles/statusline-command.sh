@@ -7,6 +7,8 @@ cwd=$(echo "$input" | jq -r '.workspace.current_dir // .cwd // empty')
 used_pct=$(echo "$input" | jq -r '.context_window.used_percentage // empty')
 session_name=$(echo "$input" | jq -r '.session_name // empty')
 model=$(echo "$input" | jq -r '.model.display_name // .model.id // empty')
+five_hour=$(echo "$input" | jq -r '.rate_limits.five_hour.used_percentage // empty')
+weekly=$(echo "$input" | jq -r '.rate_limits.seven_day.used_percentage // empty')
 
 # Shorten path: replace $HOME with ~
 short_cwd="${cwd/#$HOME/\~}"
@@ -58,7 +60,7 @@ if [ -n "$short_cwd" ] || [ -n "$git_branch" ]; then
   printf '\n'
 fi
 
-if [ -n "$used_pct" ] || [ -n "$session_name" ] || [ -n "$model" ]; then
+if [ -n "$used_pct" ] || [ -n "$session_name" ] || [ -n "$model" ] || [ -n "$five_hour" ] || [ -n "$weekly" ]; then
   if [ -n "$used_pct" ]; then
     pct_int=${used_pct%.*}
     if [ "$pct_int" -ge 80 ] 2>/dev/null; then
@@ -72,5 +74,7 @@ if [ -n "$used_pct" ] || [ -n "$session_name" ] || [ -n "$model" ]; then
   fi
   [ -n "$session_name" ] && block '43;126;158' "$session_name"
   [ -n "$model" ] && block '112;118;127' "$model"
+  [ -n "$five_hour" ] && block '149;112;30' "5h $(awk -v used="$five_hour" 'BEGIN {printf "%.0f", 100-used}')% left"
+  [ -n "$weekly" ] && block '149;112;30' "weekly $(awk -v used="$weekly" 'BEGIN {printf "%.0f", 100-used}')% left"
   printf '\n'
 fi

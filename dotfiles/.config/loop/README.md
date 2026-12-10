@@ -28,6 +28,7 @@ keys = (
     "trigger",
     "useGradient",
     "useScreenWithCursor",
+    "useSystemWindowManagerWhenAvailable",
 )
 settings = plistlib.loads(subprocess.check_output([
     "/usr/bin/defaults", "export", "com.MrKai77.Loop", "-",

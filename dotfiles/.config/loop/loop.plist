@@ -52,5 +52,7 @@
 	<false/>
 	<key>useScreenWithCursor</key>
 	<false/>
+	<key>useSystemWindowManagerWhenAvailable</key>
+	<true/>
 </dict>
 </plist>

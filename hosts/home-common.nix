@@ -134,11 +134,12 @@
   # Idle it waits on Rex events: no polling. Host: osupgrade's host file on the
   # Macs, else the short hostname. --autostart=false: never start a Rex server itself.
   rexHostSuffix = pkgs.writeShellScript "rex-host-suffix" ''
-    export PATH="$PATH:/opt/homebrew/bin:$HOME/.nix-profile/bin:/etc/profiles/per-user/$(id -un)/bin"
+    # A systemd user unit or launchd agent starts with a bare PATH: name rex's homes outright.
+    export PATH="$PATH:/opt/homebrew/bin:$HOME/.nix-profile/bin:/etc/profiles/per-user/${config.home.username}/bin"
     if [ -r "$HOME/.config/nixos-config/host" ]; then
       host="$(<"$HOME/.config/nixos-config/host")"
     else
-      host="$(uname -n)"; host="''${host%%.*}"
+      host="$(${pkgs.coreutils}/bin/uname -n)"; host="''${host%%.*}"
     fi
     exec rex --autostart=false do ${dotfilesPath}/rex/host-suffix.lua --all host="$host"
   '';

@@ -126,8 +126,49 @@
       "activity-indicator@local-mods" = true;
     };
   };
+
+  # Keeps dotfiles/rex/host-suffix.lua running against this machine's Rex server: it
+  # appends "@<host>" to every session label, so the Rex window title names the
+  # machine a session runs on. Rex has no session hook in init.lua (rex.on only works
+  # in `rex do` scripts), so a launchd agent / systemd user service keeps it alive.
+  # Idle it waits on Rex events: no polling. Host: osupgrade's host file on the
+  # Macs, else the short hostname. --autostart=false: never start a Rex server itself.
+  rexHostSuffix = pkgs.writeShellScript "rex-host-suffix" ''
+    export PATH="$PATH:/opt/homebrew/bin:$HOME/.nix-profile/bin:/etc/profiles/per-user/$(id -un)/bin"
+    if [ -r "$HOME/.config/nixos-config/host" ]; then
+      host="$(<"$HOME/.config/nixos-config/host")"
+    else
+      host="$(uname -n)"; host="''${host%%.*}"
+    fi
+    exec rex --autostart=false do ${dotfilesPath}/rex/host-suffix.lua --all host="$host"
+  '';
+  hasRex = pkgs.stdenv.hostPlatform.isDarwin || (config.programs ? rex && config.programs.rex.enable);
 in {
   imports = [inputs.aut.homeManagerModules.default];
+
+  launchd.agents.rex-host-suffix = lib.mkIf (pkgs.stdenv.hostPlatform.isDarwin && hasRex) {
+    enable = true;
+    config = {
+      ProgramArguments = ["${rexHostSuffix}"];
+      RunAtLoad = true;
+      KeepAlive = true;
+      ThrottleInterval = 30; # Rex not up yet (login, update): retry every 30 s
+      ProcessType = "Background";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/rex-host-suffix.log";
+    };
+  };
+  systemd.user.services.rex-host-suffix = lib.mkIf (pkgs.stdenv.hostPlatform.isLinux && hasRex) {
+    Unit = {
+      Description = "Append @<host> to Rex session labels";
+      After = ["rex.service"];
+    };
+    Service = {
+      ExecStart = "${rexHostSuffix}";
+      Restart = "always";
+      RestartSec = 30;
+    };
+    Install.WantedBy = ["default.target"];
+  };
 
   # aut (github.com/michaelosbornegit/aut) records Claude Code and Codex
   # sessions and turns into ~/.local/share/aut/aut.db. The module runs the

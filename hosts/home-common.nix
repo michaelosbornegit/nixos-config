@@ -182,6 +182,7 @@ in {
       agentHooksSync
       nodejs_24
       pnpm
+      bun
       (writeShellApplication {
         name = "vercel";
         runtimeInputs = [nodejs_24];

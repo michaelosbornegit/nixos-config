@@ -131,9 +131,13 @@
   # appends "@<host>" to every session label, so the Rex window title names the
   # machine a session runs on. Rex has no session hook in init.lua (rex.on only works
   # in `rex do` scripts), so a launchd agent / systemd user service keeps it alive.
-  # Idle it waits on Rex events: no polling. Host: osupgrade's host file on the
+  # It acts on Rex events, plus one session.list a minute to catch misses and notice a
+  # restarted server. Host: osupgrade's host file on the
   # Macs, else the short hostname. --autostart=false: never start a Rex server itself.
   rexHostSuffix = pkgs.writeShellScript "rex-host-suffix" ''
+    # launchd appends stderr to this log forever: start it afresh once it passes 1 MB.
+    log="$HOME/Library/Logs/rex-host-suffix.log"
+    if [ -f "$log" ] && [ "$(${pkgs.coreutils}/bin/stat -c %s "$log")" -gt 1048576 ]; then : > "$log"; fi
     # A systemd user unit or launchd agent starts with a bare PATH: name rex's homes outright.
     export PATH="$PATH:/opt/homebrew/bin:$HOME/.nix-profile/bin:/etc/profiles/per-user/${config.home.username}/bin"
     if [ -r "$HOME/.config/nixos-config/host" ]; then
@@ -162,6 +166,7 @@ in {
     Unit = {
       Description = "Append @<host> to Rex session labels";
       After = ["rex.service"];
+      PartOf = ["rex.service"]; # a restarted Rex server restarts this too
     };
     Service = {
       ExecStart = "${rexHostSuffix}";

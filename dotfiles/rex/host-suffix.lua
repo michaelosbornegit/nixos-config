@@ -24,6 +24,18 @@ end
 
 local failed = {} -- labels the server refused, so a sweep doesn't retry them forever
 
+-- `rex do --all` may only set_label on sessions created after it subscribed; the server
+-- refuses the rest ("stream is not attached to session"). The CLI can rename any session,
+-- so fall back to it; rex.exec takes an argv, so a label can hold anything.
+local function rename(id, label)
+  local r, err = rex.call("session.set_label", { session_id = id, label = label })
+  if r ~= nil then return true end
+  local ok, res = pcall(rex.exec, { "rex", "--autostart=false", "session", "rename", id, label })
+  if ok and type(res) == "table" and res.ok then return true end
+  local why = ok and type(res) == "table" and (res.stderr or ""):gsub("%s+$", "") or tostring(res)
+  return false, tostring(err) .. "; rex session rename: " .. why
+end
+
 local function fix(s)
   local label = s.label or ""
   -- Ours, or any trailing "@<name>": a second copy with another host= (a by-hand run)
@@ -34,10 +46,10 @@ local function fix(s)
   if dry then
     print(("would rename %q -> %q"):format(label, new))
   elseif failed[s.session_id] ~= label then
-    local r, err = rex.call("session.set_label", { session_id = s.session_id, label = new })
-    if r == nil then
+    local ok, err = rename(s.session_id, new)
+    if not ok then
       failed[s.session_id] = label
-      io.stderr:write(("rename %q failed: %s\n"):format(label, tostring(err)))
+      io.stderr:write(("rename %q failed: %s\n"):format(label, err))
     end
   end
 end

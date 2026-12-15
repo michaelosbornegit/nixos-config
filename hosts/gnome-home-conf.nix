@@ -1,4 +1,14 @@
-_: {
+{pkgs, ...}: {
+  # GDM autologin leaves the "login" keyring locked, and its unlock prompt only
+  # shows on this machine's screen, so gh/git hang when used over Rex or SSH.
+  # Run `unlock-keyring` once after a reboot to unlock it from the terminal.
+  home.packages = [
+    (pkgs.writers.writePython3Bin "unlock-keyring" {
+      libraries = [pkgs.python3Packages.jeepney];
+      flakeIgnore = ["E501"];
+    } (builtins.readFile ./unlock-keyring.py))
+  ];
+
   # change gnome to my liking
   dconf.settings = {
     # IMPORTANT disable sleep, for some reason things break after sleep

@@ -28,7 +28,7 @@
     };
 
     tam = {
-      url = "git+https://github.com/michaelosbornegit/tam?ref=main";
+      url = "git+https://github.com/wxr-station/tam?ref=main";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

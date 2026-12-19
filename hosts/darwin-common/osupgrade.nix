@@ -53,8 +53,9 @@
           ;;
       esac
 
-      # Fetch the locked inputs as you first: aut is a private repo and the root
-      # rebuild has no git credentials. Offline, carry on with what's in the store.
+      # Fetch the locked inputs as you first: the private inputs (aut, tam,
+      # nix-secrets) need git credentials and the root rebuild has none. Offline,
+      # carry on with what's in the store.
       nix flake archive --no-update-lock-file >/dev/null || true
       sudo nix run nix-darwin/master#darwin-rebuild -- switch --flake ".#$host"
     '';

@@ -391,12 +391,12 @@
         "rev": "ff7b4d1f17d47d94e3f21708e7ed992837be0ea3",
         "revCount": 223,
         "type": "git",
-        "url": "https://github.com/michaelosbornegit/tam"
+        "url": "https://github.com/wxr-station/tam"
       },
       "original": {
         "ref": "main",
         "type": "git",
-        "url": "https://github.com/michaelosbornegit/tam"
+        "url": "https://github.com/wxr-station/tam"
       }
     }
   },

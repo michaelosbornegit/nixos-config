@@ -176,7 +176,7 @@ in {
     Install.WantedBy = ["default.target"];
   };
 
-  # aut (github.com/michaelosbornegit/aut) records Claude Code and Codex
+  # aut (github.com/wxr-station/aut) records Claude Code and Codex
   # sessions and turns into ~/.local/share/aut/aut.db. The module runs the
   # collector and installs the hook script; agent-hooks-sync registers it.
   services.aut = {

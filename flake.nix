@@ -23,7 +23,7 @@
     };
 
     aut = {
-      url = "git+https://github.com/michaelosbornegit/aut?ref=main";
+      url = "git+https://github.com/wxr-station/aut?ref=main";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 

@@ -13,12 +13,12 @@
         "rev": "b5c462256df337ef6bf5e6055c42885eeadda9b1",
         "revCount": 13,
         "type": "git",
-        "url": "https://github.com/michaelosbornegit/aut"
+        "url": "https://github.com/wxr-station/aut"
       },
       "original": {
         "ref": "main",
         "type": "git",
-        "url": "https://github.com/michaelosbornegit/aut"
+        "url": "https://github.com/wxr-station/aut"
       }
     },
     "beammp": {

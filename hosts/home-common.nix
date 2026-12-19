@@ -409,7 +409,8 @@ in {
         # locked inputs are fetched first as you, never updated, because the
         # private inputs (aut, tam, nix-secrets) need git credentials and the root
         # rebuild has none. Offline, the rebuild still goes ahead with what's
-        # already in the store. Flatpak apps (Sober, gopher64) sit outside Nix, so they're updated here too.
+        # already in the store. Flatpak apps (Sober, gopher64) sit outside Nix,
+        # so they're updated here too.
         # Macs get a script instead (darwin-common/osupgrade.nix).
         osupgrade = lib.mkIf (!pkgs.stdenv.hostPlatform.isDarwin) "(cd ~/development/repos/nixos-config && (nix flake archive --no-update-lock-file >/dev/null || true) && sudo nixos-rebuild switch --flake .#$(hostname) && { ! command -v flatpak >/dev/null || flatpak update -y; })";
         osclean = "sudo nix-collect-garbage -d && nix-collect-garbage -d";

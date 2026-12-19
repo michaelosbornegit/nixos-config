@@ -18,8 +18,8 @@ in {
     owner = user;
   };
 
-  # A Doop agent key, exported to interactive shells as DOOP_KEY for scripts
-  # that push to Doop from a local checkout (CI has its own copy).
+  # Exported to interactive shells as DOOP_KEY, on purpose: local scripts read
+  # it from the environment. Open shells keep the old value after a rotation.
   sops.secrets.doop-key = {
     sopsFile = personal;
     owner = user;

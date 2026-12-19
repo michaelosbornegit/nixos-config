@@ -406,10 +406,10 @@ in {
       shellAliases = {
         osupdate = "(cd ~/development/repos/nixos-config && git pull && nix flake update)";
         # osupdate moves flake.lock; osupgrade builds exactly what it pins. The
-        # locked inputs are fetched first as you, never updated, because aut is
-        # a private repo and the root rebuild has no git credentials. Offline,
-        # the rebuild still goes ahead with what's already in the store. Flatpak
-        # apps (Sober, gopher64) sit outside Nix, so they're updated here too.
+        # locked inputs are fetched first as you, never updated, because the
+        # private inputs (aut, tam, nix-secrets) need git credentials and the root
+        # rebuild has none. Offline, the rebuild still goes ahead with what's
+        # already in the store. Flatpak apps (Sober, gopher64) sit outside Nix, so they're updated here too.
         # Macs get a script instead (darwin-common/osupgrade.nix).
         osupgrade = lib.mkIf (!pkgs.stdenv.hostPlatform.isDarwin) "(cd ~/development/repos/nixos-config && (nix flake archive --no-update-lock-file >/dev/null || true) && sudo nixos-rebuild switch --flake .#$(hostname) && { ! command -v flatpak >/dev/null || flatpak update -y; })";
         osclean = "sudo nix-collect-garbage -d && nix-collect-garbage -d";

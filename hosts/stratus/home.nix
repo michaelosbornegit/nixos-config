@@ -1,5 +1,6 @@
 # Home Manager configuration for stratus. The lazy GUI app launchers live in
-# lazy-apps.nix and the Roblox launchers in roblox.nix.
+# lazy-apps.nix, the Roblox launchers in roblox.nix and the cu doop service in
+# cu-doop.nix.
 {
   inputs,
   pkgs,
@@ -17,6 +18,7 @@ in {
     ./lazy-apps.nix
     ./roblox.nix
     ./osadmit.nix
+    ./cu-doop.nix
   ];
 
   home = {

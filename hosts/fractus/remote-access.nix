@@ -17,4 +17,9 @@ in {
   # Open-source tailscaled (CLI, no menu-bar app). Log in once with
   # `sudo tailscale up`; it stays joined after that.
   services.tailscale.enable = true;
+
+  # nix-darwin links /etc/resolver/ts.net into the store, and tailscaled refuses
+  # to follow a link out of that directory ("path escapes from parent"), so it
+  # fails to set DNS. tailscaled writes its own resolver files; leave it to them.
+  environment.etc."resolver/ts.net".enable = false;
 }

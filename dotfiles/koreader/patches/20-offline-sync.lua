@@ -166,6 +166,14 @@ local function setHere(digest, progress, percentage)
     savePlace(digest)
 end
 
+-- KOReader saves where you are in the book only now and then. Android can end it at any
+-- moment, and then the book would open at an older place than the one noted here, which
+-- would count as reached since. So always before noting a place.
+local function saveBook(kosync)
+    local ok, err = pcall(kosync.ui.saveSettings, kosync.ui)
+    if not ok then logger.warn("offline-sync: can't save the book:", err) end
+end
+
 local function samePlace(a, b) return tostring(a.progress) == tostring(b.progress) end
 
 -- Queues the place in the open book, if it was reached since the last sync or `always`.
@@ -194,6 +202,7 @@ local function keepPlace(kosync, always)
         -- When it was reached is unknown, so it never counts as later than another device's.
         reached_at = kosync.offline_sync_recovered == tostring(now.progress) and 0 or nil,
     }
+    saveBook(kosync)
     Queue:push(item)
     return item
 end
@@ -255,7 +264,9 @@ local function talk(job, emit)
         -- of the book's: older ones never decide.
         local latest = book.items[#book.items]
         local held = latest and not book.force and theirs.percentage and theirs.device_id ~= job.device_id
-            and not known(book.seen) and not known(book.here) and not known(latest.item)
+            and not known(book.seen) and not known(latest.item)
+            -- (Found after a crash, behind the place that was taken over here: also ask.)
+            and (not known(book.here) or latest.item.reached_at and theirs.percentage > latest.item.percentage)
             and (theirs.percentage >= latest.item.percentage
                 or theirs.timestamp and theirs.timestamp > (latest.item.reached_at or latest.item.queued_at or 0))
         local own = result == "refused" and "kept" or nil
@@ -656,6 +667,7 @@ userpatch.registerPatchPluginFunc("kosync", function(KOSync)
         local digest, now = self:getDocumentDigest(), here(self)
         if not digest then return end
         self.offline_sync_opened = nil
+        saveBook(self)
         unqueue(function(item) return item.document == digest end)
         setHere(digest, now.progress, now.percentage)
     end

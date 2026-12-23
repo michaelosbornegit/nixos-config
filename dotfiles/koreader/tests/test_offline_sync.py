@@ -1,10 +1,16 @@
 """Runs patches/20-offline-sync.lua, with the other patches, in a real KOReader without a
-window, with a made-up radio and sync server. The scenarios run side by side."""
+window, with a made-up radio and sync server. The scenarios run side by side.
 
+ACCESS_PATCH=<a user patch that adds Cloudflare Access's headers> also runs the scenarios that
+go through https and a made-up Access. They need openssl."""
+
+import atexit
+import functools
 import json
 import os
 import shutil
 import signal
+import ssl
 import subprocess
 import tempfile
 import threading
@@ -16,13 +22,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 KOREADER = os.environ.get("KOREADER")
+ACCESS_PATCH = os.environ.get("ACCESS_PATCH")
+KEY = {"CF-Access-Client-Id": "made-up-id", "CF-Access-Client-Secret": "made-up-secret"}
 DAY = 86400
 
 
 class Server:
-    """A sync server: the last place sent wins. `mode` says what is wrong with it."""
+    """A sync server: the last place sent wins. `mode` says what is wrong with it.
 
-    def __init__(self):
+    With `certificate` it speaks https, and stands behind an Access that wants the KEY and
+    answers others as `denial` says: "redirect" to a sign-in page, 401 or 403."""
+
+    def __init__(self, certificate=None):
+        self.key, self.denial, self.denied, self.sources = KEY, "redirect", [], None
         self.places, self.log, self.mode, self.refused = {}, [], "ok", set()
         server = self
 
@@ -34,7 +46,7 @@ class Server:
                     return
                 digest = self.path.rsplit("/", 1)[1]
                 if self.path.startswith("/reading-sources"):
-                    return self.reply(404, {})
+                    return self.reply(200, server.sources) if server.sources else self.reply(404, {})
                 server.log.append(("get", digest))
                 self.reply(200, server.places.get(digest, {}))
 
@@ -42,27 +54,42 @@ class Server:
                 body = json.loads(self.rfile.read(int(self.headers["content-length"])))
                 if self.trouble():
                     return
+                if server.mode == "killed before":
+                    server.log.append(("reached",))
+                    return time.sleep(5)
                 if body["document"] in server.refused:
                     return self.reply(400, {"message": "no"})
                 server.log.append(("put", body["document"], round(body["percentage"] * 100)))
                 server.put(body["document"], body["percentage"], body["progress"], body["device"], body["device_id"])
+                if server.mode == "killed after":
+                    return time.sleep(5)
                 self.reply(200, {"document": body["document"], "timestamp": int(time.time())})
 
             def trouble(self):
+                if certificate and any(self.headers[name] != value for name, value in server.key.items()):
+                    server.denied.append(self.path)
+                    if server.denial == "redirect":
+                        self.redirect()
+                    else:
+                        self.reply(server.denial, None, b"<html>Forbidden</html>", "text/html")
+                    return True
                 if server.mode == "sign-in":  # what most Wi-Fi with a sign-in page does
                     self.page()
                 elif server.mode == "redirect":  # Cloudflare Access
-                    self.send_response(302)
-                    self.send_header("Location", "/sign-in")
-                    self.send_header("Content-Length", "0")
-                    self.end_headers()
+                    self.redirect()
                 elif server.mode == "down":
                     self.reply(502, None, b"<html>bad gateway</html>", "text/html")
                 elif server.mode == "hang":
                     time.sleep(12)
                 elif server.mode == "login":
                     self.reply(401, {"message": "Unauthorized"})
-                return server.mode != "ok"
+                return server.mode != "ok" and not server.mode.startswith("killed")
+
+            def redirect(self):
+                self.send_response(302)
+                self.send_header("Location", "/sign-in")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
 
             def page(self):
                 self.reply(200, None, b"<html>Please sign in</html>", "text/html")
@@ -86,6 +113,11 @@ class Server:
 
         self.http = Quiet(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.http.server_port}/"
+        if certificate:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(certificate)
+            self.http.socket = context.wrap_socket(self.http.socket, server_side=True, do_handshake_on_connect=False)
+            self.url = f"https://localhost:{self.http.server_port}/"
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
 
     def put(self, digest, percentage, progress, device="Other", device_id="other"):
@@ -233,13 +265,20 @@ class Reader:
     def radio(self):
         return self("return T.log") or []
 
+    def token(self, key):
+        """The Access patch's settings."""
+        (self.home / "settings/cloudflare-access.lua").write_text(
+            'return { host = "localhost", client_id = "%s", client_secret = "%s" }' % tuple(key.values())
+        )
+
 
 SCENARIOS = {}
+CERTIFICATE_LOCK = threading.Lock()
 
 
-def scenario(kind="kindle", settings=""):
+def scenario(kind="kindle", settings="", access=False):
     def add(run):
-        SCENARIOS[run.__name__] = (run, kind, settings)
+        SCENARIOS[run.__name__] = (run, kind, settings, access)
         return run
 
     return add
@@ -884,6 +923,243 @@ def leaving_sends_the_last_place(r):
     same((r.server.percent(one), r.queue()), (27, []))
 
 
+# Android ends an app that isn't in front, with no warning.
+
+
+@scenario("phone")
+def killed_with_a_place_queued(r):
+    one = synced_phone(r)
+    r.wifi(False)
+    r.go(20)
+    r.sleep()
+    r.kill()
+    same(r.queue(), [20])
+    r.network(True)
+    (r.home / "radio").touch()
+    r.start("one")
+    same(r.at(), 20)
+    r.until(lambda: r.server.percent(one) == 20 and not r.queue(), "sent")
+    quiet(r)
+
+
+@scenario("phone")
+def killed_with_a_place_held(r):
+    one = held_phone(r)
+    for _ in range(2):  # with the question open
+        r.kill()
+        same((r.server.percent(one), r.queue()), (60, [20]))
+        r.start("one")
+        r.until(r.question, "asked again")
+        same(r.at(), 20)
+    r.wifi(False)
+    r("return T.press(false)")
+    r.kill()
+    same((r.server.percent(one), r.queue()), (60, [20]))
+    r.network(True)
+    (r.home / "radio").touch()
+    r.start("one")
+    r.until(lambda: r.server.percent(one) == 20 and not r.queue(), "Cancel holds after the kill")
+    quiet(r)
+
+
+@scenario("phone")
+def killed_after_ok(r):
+    """KOReader hasn't saved the book by itself yet: it must not open at the old place and send that."""
+    one = held_phone(r)
+    r.server.log.clear()
+    r("return T.press(true)")
+    same(r.at(), 60)
+    r.kill()
+    same(r.queue(), [])
+    r.start("one")
+    same(r.at(), 60)
+    r.sleep()
+    time.sleep(3)
+    same((r.server.puts(), r.server.percent(one)), ([], 60))
+
+
+@scenario("phone")
+def killed_and_the_book_is_older(r):
+    """Its file couldn't be saved, say: the place that OK took over isn't overwritten unasked."""
+    one = held_phone(r)
+    r("T.reader().saveSettings = function() end return T.press(true)")
+    r.kill()
+    r.start("one")
+    r.until(r.question, "asked")
+    assert r.at() < 60
+    r.sleep()
+    time.sleep(2)
+    same(r.server.percent(one), 60)
+
+
+@scenario("phone")
+def killed_after_sending(r):
+    one = synced_phone(r)
+    r.go(55)
+    r.sleep()
+    r.until(lambda: r.server.percent(one) == 55 and not r.queue(), "sent")
+    r.server.log.clear()
+    r.kill()
+    r.start("one")
+    same(r.at(), 55)
+    r.sleep()
+    time.sleep(3)
+    same(r.server.puts(), [])
+
+
+@scenario("phone")
+def killed_before_the_server_has_it(r):
+    one = synced_phone(r)
+    r.server.mode = "killed before"
+    r.go(20)
+    r.sleep()
+    r.until(lambda: ("reached",) in r.server.log, "sending")
+    r.kill()
+    same((r.server.percent(one), r.queue()), (10, [20]))
+    r.server.mode = "ok"
+    r.start("one")
+    r.until(lambda: r.server.percent(one) == 20 and not r.queue(), "sent")
+    quiet(r)
+
+
+@scenario("phone")
+def killed_before_the_answer(r):
+    """The server has our place, but we don't know. Meanwhile the other device reads on from it."""
+    one = synced_phone(r)
+    r.server.mode = "killed after"
+    r.go(20)
+    r.sleep()
+    r.until(lambda: r.server.percent(one) == 20, "sent")
+    time.sleep(1.2)
+    r.elsewhere(one, 15)  # or back
+    r.kill()
+    same(r.queue(), [20])
+    r.server.mode = "ok"
+    r.start("one")
+    r.until(r.question, "asked")
+    same((r.server.percent(one), r.queue()), (15, [20]))
+
+
+def held_phone(r):
+    """Both devices moved, and the question is open."""
+    one = synced_phone(r)
+    r.wifi(False)
+    r.go(20)
+    r.sleep()
+    r.elsewhere(one, 60)
+    r.wifi(True)
+    r.wake()
+    r.until(r.question, "asked")
+    same((r.server.percent(one), r.queue()), (60, [20]))
+    return one
+
+
+# Behind Cloudflare Access, with the patch that adds its headers.
+
+
+def through_access(r, *_):
+    same(r.server.denied, [])
+    assert r.server.log
+
+
+@scenario(access=True)
+def access_after_offline_mode(r):
+    one = synced(r)
+    r.offline()
+    r.wifi(False)
+    r.go(31)
+    r.close()
+    r.open("two")
+    two = r.digest()
+    r.go(40)
+    r.close()
+    time.sleep(1.5)
+    same(r.queue(), [31, 40])
+    r.network(True)
+    r.offline()
+    r.until(lambda: not r.queue(), "sent")
+    same((r.server.percent(one), r.server.percent(two)), (31, 40))
+    through_access(r)
+
+
+def access_held(ok):
+    def run(r):
+        one = synced(r)
+        r.server.sources = {
+            "current": {"percent": 60, "source": "a"},
+            "sources": [{"id": "a", "app": "KOReader", "device": "Phone", "deviceId": "other", "at": int(time.time()), "percent": 60}],
+        }  # fmt: skip
+        r.offline()
+        r.wifi(False)
+        r.go(20)
+        r.elsewhere(one, 60)
+        r.network(True)
+        r.offline()
+        r.until(r.question, "asked")
+        text = r.question()
+        assert "Move to 60%?" in text and "From: KOReader on phone, " in text and "at 20%" in text, text
+        same((r.server.percent(one), r.queue()), (60, [20]))
+        r(f"return T.press({str(ok).lower()})")
+        r.until(lambda: not r.queue(), "settled")
+        same((r.server.percent(one), r.at()), (60, 60) if ok else (20, 20))
+        through_access(r)
+
+    run.__name__ = "access_held_" + ("ok" if ok else "cancel")
+    return run
+
+
+scenario(access=True)(access_held(True))
+scenario(access=True)(access_held(False))
+
+
+def access_expired(denial):
+    def run(r):
+        """Refused by Access: kept and never taken for sent, also a Cancel. Then a new key."""
+        one = synced(r)
+        r.server.denial = denial
+        r.go(20)
+        r.elsewhere(one, 60)
+        r.wake()
+        r.until(r.question, "asked")
+        r.server.key = {**KEY, "CF-Access-Client-Secret": "newer"}
+        r.server.log.clear()
+        r("return T.press(false)")
+        r.until(lambda: r.server.denied, "refused")
+        r.sleep()
+        r.wake()
+        r("T.reader().kosync:onKOSyncPushProgress()")
+        r.until(lambda: any("Your place wasn't sent, but it is kept" in t for t in r.windows()), "said so")
+        r("T.clear() T.reader().kosync:onKOSyncPullProgress()")
+        r.until(lambda: any("Couldn't get the place" in t for t in r.windows()), "said so")
+        r.close()
+        time.sleep(2)
+        same((r.server.log, r.server.percent(one), r.queue()), ([], 60, [20]))
+        assert "/sign-in" not in r.server.denied, "followed the redirect"
+        r.quit()
+        r.token(r.server.key)
+        r.start("one")
+        r.until(lambda: r.server.percent(one) == 20 and not r.queue(), "sent with the new key")
+
+    run.__name__ = f"access_expired_{denial}"
+    return run
+
+
+for _denial in ("redirect", 401, 403):
+    scenario(access=True)(access_expired(_denial))
+
+
+@scenario(access=True)
+def access_without_a_key(r):
+    (r.home / "settings/cloudflare-access.lua").unlink()
+    r.network(True)
+    r.start("one")
+    r.go(20)
+    r.sleep()
+    r.until(lambda: len(r.server.denied) > 1, "refused")
+    time.sleep(1)
+    same((r.server.log, r.server.places, r.queue()), ([], {}, [20]))
+
+
 def synced_phone(r):
     r.network(True)
     (r.home / "radio").touch()
@@ -895,11 +1171,34 @@ def synced_phone(r):
     return digest
 
 
+@functools.cache
+def _make_certificate():
+    folder = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, folder)
+    pem = Path(folder) / "server.pem"
+    subprocess.run(
+        ["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "2",
+         "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost", "-keyout", f"{folder}/key", "-out", f"{folder}/cert"],
+        check=True, capture_output=True,
+    )  # fmt: skip
+    pem.write_text(Path(folder, "key").read_text() + Path(folder, "cert").read_text())
+    return pem
+
+
+def _certificate():
+    with CERTIFICATE_LOCK:
+        return _make_certificate()
+
+
 def play(name):
-    run, kind, settings = SCENARIOS[name]
-    server = Server()
+    run, kind, settings, access = SCENARIOS[name]
+    server = Server(_certificate() if access else None)
     with tempfile.TemporaryDirectory() as folder:
         reader = Reader(folder, server, kind, settings)
+        if access:
+            shutil.copy(ACCESS_PATCH, reader.home / "patches/2-cloudflare-access.lua")
+            shutil.copy(_certificate(), reader.home / "ca.pem")
+            reader.token(KEY)
         try:
             run(reader)
             log = reader.log()
@@ -916,7 +1215,7 @@ class OfflineSync(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         only = os.environ.get("SCENARIO")
-        names = [n for n in SCENARIOS if not only or n in only.split(",")]
+        names = [n for n in SCENARIOS if (not only or n in only.split(",")) and (ACCESS_PATCH or not SCENARIOS[n][3])]
         pool = ThreadPoolExecutor(min(8, max(2, (os.cpu_count() or 2) // 2)))
         cls.addClassCleanup(pool.shutdown)
         cls.runs = {name: pool.submit(play, name) for name in names}
@@ -925,7 +1224,7 @@ class OfflineSync(unittest.TestCase):
 def _test(name):
     def test(self):
         if name not in self.runs:
-            self.skipTest("not asked for")
+            self.skipTest("ACCESS_PATCH isn't set" if SCENARIOS[name][3] and not ACCESS_PATCH else "not asked for")
         self.runs[name].result()
 
     return test

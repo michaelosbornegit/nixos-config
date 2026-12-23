@@ -112,4 +112,6 @@ nix-shell -p python3 --run 'python3 -m unittest discover -s dotfiles/koreader/te
 
 `test_sync_sources.py` and `test_offline_sync.py` run KOReader without a window.
 `SCREENSHOTS=<folder>` keeps a picture of every popup of the first; `SCENARIO=<name,name>`
-picks scenarios of the second.
+picks scenarios of the second. With `ACCESS_PATCH=<file>`, a user patch that adds Cloudflare Access's
+headers to KOReader's requests, it also runs the scenarios that go over https and through a
+made-up Access (add `openssl` to the `-p` above); without it they are skipped.

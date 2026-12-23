@@ -50,6 +50,16 @@ end
 -- KOReader has set up its network before the patches run: once more, with this one.
 require("ui/network/manager"):init()
 
+-- The test's own certificate authority, in place of the ones that KOReader brings.
+if exists("ca.pem") then
+    local ssl = require("ssl")
+    local wrap = ssl.wrap
+    ssl.wrap = function(sock, params)
+        if params.cafile == "data/ca-bundle.crt" then params.cafile = home .. "/ca.pem" end
+        return wrap(sock, params)
+    end
+end
+
 function T.reader() return require("apps/reader/readerui").instance end
 function T.go(percent)
     local ui = T.reader()

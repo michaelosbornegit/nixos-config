@@ -26,6 +26,8 @@ in {
   };
 
   home-manager.users.${user} = {
+    imports = [./koreader.nix];
+
     home.packages = [
       # Cloudflare CLI. The API token is handed to wrangler alone, not exported
       # to the shell. With no token yet, wrangler falls back to `wrangler login`.

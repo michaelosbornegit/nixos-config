@@ -40,15 +40,13 @@ local function run(seconds)
     clock = stop
 end
 
-local radio, bytes, pushes, online, queued, sent
-local KOSync
+local radio, bytes, manager
 local function traffic(n)
     bytes = bytes + n
     put("/sys/class/net/wlan0/statistics/rx_bytes", bytes .. "\n")
 end
 local function reset()
-    clock, queue, radio, bytes, pushes = clock + 1000, {}, 0, 0, 0
-    online, queued, sent = true, 0, 0
+    clock, queue, radio, bytes = clock + 1000, {}, 0, 0
     traffic(0)
     put("/sys/class/net/wlan0/statistics/tx_bytes", "0\n")
     put("/proc/net/tcp", "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n")
@@ -70,25 +68,11 @@ local function reset()
         runWhenOnline = function() end, runWhenConnected = function() end, goOnlineToRun = function() end,
         willRerunWhenOnline = function() end, willRerunWhenConnected = function() end,
     }
-    function NetworkMgr:disableWifi()
-        KOSync:updateProgress(false, false) -- kosync's onNetworkDisconnecting
-        self:turnOffWifi()
-    end
-    function NetworkMgr:isOnline() return radio == 1 and online end
-    function NetworkMgr:beforeWifiAction(cb)
-        if radio == 0 then self:requestToTurnOnWifi() end
-        UIManager:scheduleIn(5, cb)
-    end
-    KOSync = { push_timestamp = 0, pull_timestamp = 0, settings = { username = "u", userkey = "k" } }
-    function KOSync:_onCloseDocument() if radio == 0 then queued = 1 end end
-    function KOSync:drainQueue() sent, queued = sent + queued, 0 end
-    package.loaded["KOSyncQueue"] = { count = function() return queued end }
-    function KOSync:updateProgress() self.push_timestamp = clock pushes = pushes + 1 end
-    function KOSync:getProgress(_, _, skip) if not skip then self.pull_timestamp = clock end end
+    function NetworkMgr:disableWifi() self:turnOffWifi() end
+    manager = NetworkMgr
     package.loaded["device"] = Device
     package.loaded["ui/uimanager"] = UIManager
     package.loaded["ui/network/manager"] = NetworkMgr
-    package.loaded["userpatch"] = { registerPatchPluginFunc = function(_, f) f(KOSync) f(KOSync) end }
     package.loaded["liblipclua"] = { init = function()
         return { get_int_property = function() return radio end, close = function() end }
     end }
@@ -103,13 +87,12 @@ local function test(name, f)
 end
 local function on(message) assert(radio == 1, "Wi-Fi is off: " .. message) end
 local function off(message) assert(radio == 0, "Wi-Fi is on: " .. message) end
-local function pull() KOSync:getProgress(true, false) end
+local function pull() manager:automaticSyncDone() end
 
-test("off 90 s after the sync, with a last push", function(_, nm)
+test("off 90 s after the sync", function(_, nm)
     nm:requestToTurnOnWifi(); run(5); pull()
     run(88) on("before 90 s")
     run(14) off("after 90 s")
-    assert(pushes == 1)
     run(500)
     assert(#queue == 0, "a timer is left")
 end)
@@ -124,10 +107,6 @@ end)
 
 test("no sync, no switching off", function(_, nm)
     nm:requestToTurnOnWifi(); run(600) on("nothing synced")
-end)
-
-test("a sync that was skipped doesn't count", function(_, nm)
-    nm:requestToTurnOnWifi(); KOSync:getProgress(true, false, true); run(600) on("skipped")
 end)
 
 test("other use in KOReader starts the wait again", function(_, nm)
@@ -154,7 +133,7 @@ test("waits for transfer tools, subprocesses and SSH", function(_, nm)
 end)
 
 test("sleep: left alone; wake: a full 90 s again", function(device, nm)
-    device:_beforeSuspend(); nm:requestToTurnOnWifi(); KOSync:updateProgress(true, false, true)
+    device:_beforeSuspend(); nm:requestToTurnOnWifi(); pull()
     run(3600) on("asleep")
     device:_afterResume(); run(85) on("just woke"); run(20) off("awake and idle")
 end)
@@ -162,18 +141,4 @@ end)
 test("exit: off when ours and idle, else left alone", function(device, nm)
     nm:requestToTurnOnWifi(); pull(); device:exit() off("ours")
     radio = 1; device:exit() on("not ours")
-end)
-
-test("closing a book with Wi-Fi off sends its progress, then off again", function()
-    KOSync:_onCloseDocument(); run(10) on("sending") assert(sent == 1)
-    run(100) off("sent")
-end)
-
-test("closing a book: nothing is dropped while the network doesn't work", function()
-    online = false; KOSync:_onCloseDocument(); run(60) assert(sent == 0 and queued == 1)
-    run(100) off("gave up")
-end)
-
-test("closing a book with Wi-Fi on needs nothing more", function(_, nm)
-    nm:requestToTurnOnWifi(); KOSync:_onCloseDocument(); run(10) assert(sent == 0)
 end)

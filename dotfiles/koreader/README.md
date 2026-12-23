@@ -10,6 +10,7 @@ it is on the device, including the look of books that were opened before.
 - `patches/1-declared-settings.lua`: applies them
 - `patches/2-sync-sources.lua`: both devices, see below
 - `patches/2-wifi-off-after-sync.lua`: Kindle only, see below
+- `patches/20-offline-sync.lua`: both devices, see below
 
 This repo is public. Only the settings listed in `ALLOWED` in `koreader-settings.py` can go
 in, and only with the kind of value expected there. For anything else the command prints
@@ -64,15 +65,43 @@ A pull by hand still moves without asking, and its message shows the same.
 - "Unknown" means the server can't tell, or its place is no longer the one on offer.
 - Cancel, OK and the plugin's settings for syncing forward and backward are untouched.
 
+## Offline mode, and places reached offline
+
+For a flight, turn on **Offline mode**: settings menu (the gear), just above Network, or put
+"Toggle Offline mode" on a gesture. It stays on over a restart, and shows as "Offline" in the
+status bar of a book and above the file list. While it is on, KOReader doesn't turn on Wi-Fi
+or open Android's Wi-Fi settings by itself, and keeps the places you reach. Turning it off
+sends them, then looks for a newer place. Wi-Fi you turn on yourself meanwhile still syncs;
+a pull by hand without a connection says why it doesn't.
+
+With or without Offline mode:
+
+- A place is let go only once the sync server has confirmed it. A Wi-Fi sign-in page, a
+  server that is down or no network at all lose nothing: it goes with the next sync.
+- Sleeping without a network keeps the place too, not just closing the book.
+- What was read here goes first, so the popup doesn't offer the older place on the server. A
+  book that was only opened sends nothing.
+- If both devices moved, this one's place is sent only if it is both further and later.
+  Otherwise it is held, and the popup asks here: OK moves to the other device's place,
+  Cancel keeps yours and sends it. Nothing is overwritten until you answer.
+- A place the server refuses doesn't hold up the others. It is tried again at each sync, for
+  four weeks.
+- The phone never opens the Wi-Fi settings for an automatic sync. Android doesn't tell
+  KOReader about a new network, so places go when you open a book or return to KOReader.
+- The requests run in the background, so a bad network doesn't freeze the page. Leaving
+  KOReader or turning Wi-Fi off in its menu waits up to 4 seconds to send the last place.
+
+"Offline" in the status bar needs the bar to show all its items at once, as set in
+`shared.json`.
+
 ## Wi-Fi off after sync (Kindle)
 
 KOReader turns Wi-Fi on to sync reading progress and leaves it on. The patch turns it off
 about 90 seconds after an automatic sync, if KOReader turned it on by itself and nothing is
 using it. Wi-Fi that was already on stays on, so turn it off once by hand to start with.
 The 90 seconds count from the wake if the Kindle slept, which gives other programs time to
-use the connection. Sleeping with a book open syncs right away. So does closing a book: the
-patch turns Wi-Fi on for it if needed. If that fails, or KOReader exits, the progress stays
-queued for the next connection.
+use the connection. Sleeping with a book open syncs right away. So does closing a book, for
+which KOReader turns Wi-Fi on if needed, except in Offline mode.
 
 ## Tests
 
@@ -81,5 +110,8 @@ export KOREADER=$(nix build --no-link --print-out-paths nixpkgs#koreader)/lib/ko
 nix-shell -p python3 --run 'python3 -m unittest discover -s dotfiles/koreader/tests'
 ```
 
-`test_sync_sources.py` runs KOReader without a window. `SCREENSHOTS=<folder>` keeps a
-picture of every popup.
+`test_sync_sources.py` and `test_offline_sync.py` run KOReader without a window.
+`SCREENSHOTS=<folder>` keeps a picture of every popup of the first; `SCENARIO=<name,name>`
+picks scenarios of the second. With `ACCESS_PATCH=<file>`, a user patch that adds Cloudflare Access's
+headers to KOReader's requests, it also runs the scenarios that go over https and through a
+made-up Access (add `openssl` to the `-p` above); without it they are skipped.

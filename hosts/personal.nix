@@ -18,8 +18,9 @@ in {
     owner = user;
   };
 
-  # Exported to interactive shells as DOOP_KEY, on purpose: local scripts read
-  # it from the environment. Open shells keep the old value after a rotation.
+  # Exported to every zsh as DOOP_KEY, on purpose: local scripts read it from
+  # the environment, and agents run them in non-interactive shells, which skip
+  # .zshrc. Open shells keep the old value after a rotation.
   sops.secrets.doop-key = {
     sopsFile = personal;
     owner = user;
@@ -44,7 +45,8 @@ in {
       })
     ];
 
-    programs.zsh.initContent = ''
+    # .zshenv, so it runs for every zsh: keep it quiet and cheap.
+    programs.zsh.envExtra = ''
       if [[ -s ${doopKey} ]]; then
         export DOOP_KEY="$(<${doopKey})"
       fi

@@ -53,6 +53,7 @@ def cases(size):
         {"name": "backward", "here": 29, "new": 24, "details": details("old", 24.2, NEW, HERE, OLD)},
         {"name": "backward-older", "here": 29, "new": 24, "newer": True, "press": "OK", "details": details("here", 24.2, HERE)},
         {"name": "unknown", "here": 29, "new": 31, "details": details(None, 31.4, NEW, HERE, OLD)},
+        {"name": "no-times", "here": 29, "new": 31, "details": details("new", 31.4, {**OLD, "at": None}, HERE, {**NEW, "at": None, "sentAt": None})},
         {"name": "moved-on", "here": 29, "new": 31, "details": details("here", 40, HERE)},
         {"name": "timeout", "here": 29, "new": 31, "press": "OK", "turn": True, "reply": "hang"},
         {"name": "missing", "here": 29, "new": 24, "reply": "404"},
@@ -176,6 +177,10 @@ class Kindle(unittest.TestCase):
         self.assertIn(f"Where it came from is unknown.\n\n{self.new}: today 6:30 AM, 31%", self.text("unknown"))
         self.assertIn("Where it came from is unknown.", self.text("moved-on"))
 
+    def test_unknown_times_come_last(self):
+        text = self.text("no-times")
+        self.assertIn(f"From: {self.new}, time unknown\n\n{self.here}: last night 8:39 PM, 29%\n{self.old}: time unknown, 24%", text)
+
     def test_no_details(self):
         for name in ("timeout", "missing", "garbage", "wrong-shape"):
             text = self.text(name)
@@ -206,12 +211,12 @@ class Kindle(unittest.TestCase):
         self.assertEqual(self.text("same"), "The progress has already been synchronized.")
         self.assertFalse(self.results["book-closed"]["shown"])
 
-    def test_asks_only_for_a_popup_with_kosyncs_own_login(self):
+    def test_asks_only_for_a_popup_and_without_the_login(self):
         self.assertEqual({a[0] for a in self.asked}, {c["name"] for c in cases(self.size)} - {"same"})
         self.assertEqual(len(self.asked), len(cases(self.size)) - 1)
         for _, path, user, key in self.asked:
             self.assertRegex(path, r"^/reading-sources\?document=[0-9a-f]{32}$")
-            self.assertEqual((user, key), ("reader", "made-up"))
+            self.assertEqual((user, key), (None, None))
 
     def test_no_errors_in_the_log(self):
         self.assertNotIn("Patching failed", self.log)

@@ -6,7 +6,7 @@
 -- apps too can put its own name there. So ask the server (kosync's custom_server):
 --   GET /reading-sources?document=<the book's kosync digest>
 --   { "current": { "percent": 31.4, "source": <id in sources, or null> },
---     "sources": [ { "id", "app", "device", "deviceId", "at": <epoch s>, "percent" } ] }
+--     "sources": [ { "id", "app", "device", "deviceId", "at": <epoch s, or null>, "percent" } ] }
 --
 -- kosync still decides whether to ask, and Cancel and OK are its own. This patch holds back
 -- the finished popup while a subprocess asks the server, for TIMEOUT seconds at most, and
@@ -150,7 +150,7 @@ end
 
 -- In the subprocess. Returns the body of a 200, else nil. Through ssl.https like kosync's
 -- own requests, so a patch that adds headers to those covers this one too.
-local function request(server, digest, user, key)
+local function request(server, digest)
     local socketutil = require("socketutil")
     local url = server:gsub("/+$", "") .. "/reading-sources?document=" .. require("socket.url").escape(digest)
     local http = url:match("^https:") and require("ssl.https") or require("socket.http")
@@ -159,7 +159,7 @@ local function request(server, digest, user, key)
     local ok, code = http.request({
         url = url,
         method = "GET",
-        headers = { ["accept"] = "application/json", ["x-auth-user"] = user, ["x-auth-key"] = key },
+        headers = { ["accept"] = "application/json" },
         sink = socketutil.table_sink(chunks),
     })
     if ok and code == 200 then return table.concat(chunks) end
@@ -172,11 +172,11 @@ end
 
 -- Calls done(answer or nil) once, later. Returns a function that calls it off.
 local function ask(kosync, digest, done)
-    local settings = kosync.settings
+    local server = kosync.settings.custom_server
     local pid, fd
-    if type(settings.custom_server) == "string" and settings.custom_server:match("^https?://") then
+    if type(server) == "string" and server:match("^https?://") then
         pid, fd = ffiUtil.runInSubProcess(function(_, child_fd)
-            local body = request(settings.custom_server, digest, settings.username, settings.userkey)
+            local body = request(server, digest)
             ffiUtil.writeToFD(child_fd, body and #body <= MAX_BYTES and body or "", true)
         end, true)
         if not pid then logger.warn("sync-sources:", fd) end

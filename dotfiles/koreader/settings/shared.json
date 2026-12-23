@@ -1,0 +1,24 @@
+{
+  "settings.reader.lua": {
+    "twelve_hour_clock": true,
+    "hyphenation": false,
+    "reader_footer_mode": 1,
+    "footer/all_at_once": true,
+    "footer/disable_progress_bar": true,
+    "footer/page_progress": false,
+    "footer/pages_left": false,
+    "footer/page_turning_inverted": true,
+    "footer/time": true,
+    "footer/battery": true,
+    "footer/percentage": true,
+    "footer/book_time_to_read": true,
+    "footer/chapter_time_to_read": true,
+    "cre_font": "Noto Serif",
+    "copt_line_spacing": 105,
+    "copt_block_rendering_mode": 3
+  },
+  "settings/gestures.lua": {
+    "gesture_reader/tap_top_left_corner": {"toggle_inverse_reading_order": true},
+    "gesture_reader/tap_left_bottom_corner": {"toggle_frontlight": true, "settings": {"show_as_quickmenu": true}}
+  }
+}

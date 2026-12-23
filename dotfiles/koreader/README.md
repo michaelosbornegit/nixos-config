@@ -1,0 +1,67 @@
+# KOReader settings
+
+The KOReader settings I want on the Kindle and the phone. A small patch on each device
+applies them at every KOReader start, so the repo wins. Everything not listed here stays as
+it is on the device, including the look of books that were opened before.
+
+- `settings/shared.json`: both devices. `kindle.json` and `phone.json` add to it or
+  override it. A `/` goes one table down (`footer/time`), and `null` removes the key,
+  which puts KOReader's own default back
+- `patches/1-declared-settings.lua`: applies them
+- `patches/2-wifi-off-after-sync.lua`: Kindle only, see below
+
+This repo is public. Only the settings listed in `ALLOWED` in `koreader-settings.py` can go
+in, and only with the kind of value expected there. For anything else the command prints
+the name at most.
+
+## Use
+
+Connect the Kindle as a USB drive, or the phone with USB debugging on.
+
+```sh
+koreader-settings diff kindle      # what differs, both ways
+koreader-settings capture kindle   # choose what to keep; writes it to settings/*.json
+koreader-settings install kindle   # copy the patches and settings, then restart KOReader
+```
+
+The same for `phone`. If the device is connected to another machine, add `--host NAME`: it
+works over ssh and needs nothing installed there. `--path` gives KOReader's folder if it
+isn't found, `--names` lists the names of all other settings.
+
+To change a setting for good: change it in KOReader, `capture`, commit, `install`.
+
+- **Restarting KOReader before a capture loses nothing.** The patch remembers what it last
+  applied, so it can tell a change made in the menus from a change in the repo. It saves
+  menu changes to `koreader/declared-settings/pending.lua` before it sets them back, and
+  `capture` offers those too. Only the latest value of each setting is kept.
+- KOReader writes its settings when it sleeps, exits or, on the phone, goes to the
+  background. Do one of those before a `capture`.
+- On a new KOReader, start it once and open a book before the settings can all apply: the
+  patch only changes files and tables that exist.
+- Patches need KOReader's own APK from GitHub on the phone. The F-Droid build ignores them.
+
+## Choices
+
+- `inverse_reading_order` is never set: it changes by hand all the time.
+- `night_mode` is phone only. On the Kindle the schedule switches it: on from 20:00 to 8:00
+  (a warmth over 100 means night mode), frontlight off from 8:30 to 17:00. The place for
+  the sun times is set on the device.
+- `screensaver_type` is Kindle only: on Android, KOReader has no sleep screen.
+- Size, margins and gamma aren't in `phone.json` yet, so `capture phone` offers them.
+
+## Wi-Fi off after sync (Kindle)
+
+KOReader turns Wi-Fi on to sync reading progress and leaves it on. The patch turns it off
+about 90 seconds after an automatic sync, if KOReader turned it on by itself and nothing is
+using it. Wi-Fi that was already on stays on, so turn it off once by hand to start with.
+The 90 seconds count from the wake if the Kindle slept, which gives other programs time to
+use the connection. Sleeping with a book open syncs right away. So does closing a book: the
+patch turns Wi-Fi on for it if needed. If that fails, or KOReader exits, the progress stays
+queued for the next connection.
+
+## Tests
+
+```sh
+export KOREADER=$(nix build --no-link --print-out-paths nixpkgs#koreader)/lib/koreader
+nix-shell -p python3 --run 'python3 -m unittest discover -s dotfiles/koreader/tests'
+```

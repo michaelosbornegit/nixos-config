@@ -9,3 +9,4 @@ dotfiles/skills/*
 
 # Per-machine Claude Code settings
 .claude/
+__pycache__/

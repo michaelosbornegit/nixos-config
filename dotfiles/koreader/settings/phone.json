@@ -1,0 +1,6 @@
+{
+  "settings.reader.lua": {
+    "night_mode": true,
+    "autowarmth_activate": 0
+  }
+}

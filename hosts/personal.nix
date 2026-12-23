@@ -46,6 +46,8 @@ in {
     ];
 
     # .zshenv, so it runs for every zsh: keep it quiet and cheap.
+    # The file always wins over an inherited DOOP_KEY, so a rotation reaches
+    # every new shell; to try another key, export it inside the zsh.
     programs.zsh.envExtra = ''
       if [[ -s ${doopKey} ]]; then
         export DOOP_KEY="$(<${doopKey})"

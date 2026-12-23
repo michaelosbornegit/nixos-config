@@ -1,0 +1,717 @@
+"""Runs patches/20-offline-sync.lua, with the other patches, in a real KOReader without a
+window, with a made-up radio and sync server. The scenarios run side by side."""
+
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+KOREADER = os.environ.get("KOREADER")
+DAY = 86400
+
+
+class Server:
+    """A sync server: the last place sent wins. `mode` says what is wrong with it."""
+
+    def __init__(self):
+        self.places, self.log, self.mode, self.refused = {}, [], "ok", set()
+        server = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path == "/sign-in":
+                    return self.page()
+                if self.trouble():
+                    return
+                digest = self.path.rsplit("/", 1)[1]
+                if self.path.startswith("/reading-sources"):
+                    return self.reply(404, {})
+                server.log.append(("get", digest))
+                self.reply(200, server.places.get(digest, {}))
+
+            def do_PUT(self):
+                body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+                if self.trouble():
+                    return
+                if body["document"] in server.refused:
+                    return self.reply(400, {"message": "no"})
+                server.log.append(("put", body["document"], round(body["percentage"] * 100)))
+                server.put(body["document"], body["percentage"], body["progress"], body["device"], body["device_id"])
+                self.reply(200, {"document": body["document"], "timestamp": int(time.time())})
+
+            def trouble(self):
+                if server.mode == "sign-in":  # what most Wi-Fi with a sign-in page does
+                    self.page()
+                elif server.mode == "redirect":  # Cloudflare Access
+                    self.send_response(302)
+                    self.send_header("Location", "/sign-in")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                elif server.mode == "down":
+                    self.reply(502, None, b"<html>bad gateway</html>", "text/html")
+                elif server.mode == "hang":
+                    time.sleep(12)
+                elif server.mode == "login":
+                    self.reply(401, {"message": "Unauthorized"})
+                return server.mode != "ok"
+
+            def page(self):
+                self.reply(200, None, b"<html>Please sign in</html>", "text/html")
+
+            def reply(self, code, data, raw=None, kind="application/json"):
+                body = raw or json.dumps(data).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        class Quiet(ThreadingHTTPServer):
+            daemon_threads, block_on_close = True, False
+
+            def handle_error(self, *args):
+                pass
+
+        self.http = Quiet(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.http.server_port}/"
+        threading.Thread(target=self.http.serve_forever, daemon=True).start()
+
+    def put(self, digest, percentage, progress, device="Other", device_id="other"):
+        self.places[digest] = {"percentage": percentage, "progress": progress, "device": device,
+                               "device_id": device_id, "timestamp": int(time.time())}  # fmt: skip
+
+    def percent(self, digest):
+        return round(self.places[digest]["percentage"] * 100) if digest in self.places else None
+
+    def puts(self):
+        return [entry[1:] for entry in self.log if entry[0] == "put"]
+
+
+class Reader:
+    """KOReader on a made-up Kindle or phone; `with` starts it, leaving quits it."""
+
+    def __init__(self, folder, server, kind, settings=""):
+        self.home, self.server, self.kind = Path(folder), server, kind
+        self.process, self.asked, self.output = None, 0, ""
+        for name in ("patches", "settings"):
+            (self.home / name).mkdir()
+        shutil.copy(ROOT / "tests/offline_driver.lua", self.home / "patches/2-aa-driver.lua")
+        patches = ["2-sync-sources.lua", "20-offline-sync.lua"] + ["2-wifi-off-after-sync.lua"] * (kind == "kindle")
+        for name in patches:
+            shutil.copy(ROOT / "patches" / name, self.home / "patches")
+        if kind == "kindle":
+            (self.home / "kindle").touch()
+        (self.home / "settings.reader.lua").write_text(
+            'return { ["device_id"] = "this", ["quickstart_shown_version"] = 999999999999, ["color_rendering"] = false,'
+            f' ["wifi_enable_action"] = "turn_on", ["home_dir"] = "{self.home}", {settings} }}'
+        )
+        (self.home / "settings/kosync.lua").write_text(
+            'return { ["settings"] = { ["username"] = "reader", ["userkey"] = "made-up", ["auto_sync"] = true,'
+            f' ["sync_forward"] = 1, ["sync_backward"] = 1, ["custom_server"] = "{server.url}" }} }}'
+        )
+        for name in ("one", "two"):
+            text = "\n\n".join(f"Paragraph {i} of {name}. " + "Made-up words for a test. " * 12 for i in range(300))
+            (self.home / f"{name}.txt").write_text(text)
+
+    def start(self, book=None):
+        for path in [*self.home.glob("ask-*"), *self.home.glob("answer-*")]:
+            path.unlink()
+        env = {**os.environ, "KO_HOME": str(self.home), "KO_MULTIUSER": "1", "HOME": str(self.home),
+               "SDL_VIDEO_DRIVER": "dummy", "SDL_VIDEODRIVER": "dummy", "SDL_RENDER_DRIVER": "software",
+               "SDL_AUDIO_DRIVER": "dummy", "LC_ALL": "C.UTF-8", "EMULATE_READER_W": "600", "EMULATE_READER_H": "800"}  # fmt: skip
+        self.asked = 0
+        self.file = open(self.home / "output", "a")
+        self.process = subprocess.Popen(
+            [Path(KOREADER).parent.parent / "bin/koreader", str(self.home / f"{book}.txt" if book else self.home)],
+            cwd=KOREADER, env=env, stdout=self.file, stderr=self.file, stdin=subprocess.DEVNULL,
+        )  # fmt: skip
+        self("return 1")
+        if book:
+            self.until(lambda: self("return T.reader() ~= nil and T.at() ~= nil"), "the book opens")
+        return self
+
+    def __call__(self, code):
+        self.asked += 1
+        ask, answer = self.home / f"ask-{self.asked}", self.home / f"answer-{self.asked}.json"
+        ask.write_text(code)
+        ask.rename(ask.with_suffix(".lua"))
+        limit = time.time() + 40
+        while not answer.exists():
+            if self.process.poll() is not None or time.time() > limit:
+                raise AssertionError(f"KOReader stopped at: {code}\n{self.log()[-3000:]}")
+            time.sleep(0.02)
+        data = json.loads(answer.read_text())
+        assert data["ok"], f"{code}: {data['result']}"
+        return None if data["result"] == "nil" else data["result"]
+
+    def log(self):
+        return (self.home / "output").read_text(errors="replace")
+
+    def quit(self):
+        self('require("ui/uimanager"):nextTick(function() T.event("Close") require("ui/uimanager"):quit(0) end)')
+        self.process.wait(20)
+
+    def kill(self):
+        if self.process and self.process.poll() is None:
+            self.process.kill()
+            self.process.wait()
+
+    def until(self, check, what, seconds=12):
+        limit = time.time() + seconds
+        while not check():
+            if time.time() > limit:
+                raise AssertionError(f"never: {what}\nqueue {self.queue()}\nserver {self.server.log}\n{self.log()[-2500:]}")
+            time.sleep(0.1)
+
+    # What the user and the world do
+    def network(self, there):
+        path = self.home / "network"
+        path.touch() if there else path.unlink(missing_ok=True)
+
+    def wifi(self, on):  # the user turns it on in the system, or on the phone comes in reach
+        self.network(on)
+        self(f"T.radio({str(on).lower()})")
+
+    def connect(self):  # Wi-Fi turned on in KOReader's menu
+        self.network(True)
+        self('require("ui/network/manager"):enableWifi(nil, true)')
+
+    def open(self, name):
+        self(f'require("apps/reader/readerui"):showReader("{self.home}/{name}.txt")')
+        self.until(lambda: self(f'return T.reader() ~= nil and T.at() ~= nil and T.reader().document.file:match("{name}") ~= nil'), "opens")
+
+    def close(self):
+        self("T.reader():onClose() require('apps/filemanager/filemanager'):showFiles(T.home)")
+
+    def go(self, percent):
+        self(f"T.go({percent})")
+
+    def at(self):
+        return self("return T.at()")
+
+    def digest(self):
+        return self("return T.reader().kosync:getDocumentDigest()")
+
+    def sleep(self):
+        self('T.event("Suspend")')
+
+    def wake(self):
+        self('T.settle() T.event("Resume")')
+
+    def offline(self):
+        self('T.event("ToggleOfflineMode")')
+
+    def queue(self):
+        path = self.home / "settings/kosync_queue.lua"
+        text = path.read_text() if path.exists() else ""
+        return sorted(round(float(line.split("=")[1].strip(" ,")) * 100) for line in text.splitlines() if '"percentage"' in line)
+
+    def windows(self):
+        return self("return T.windows()") or []
+
+    def question(self):
+        return next((t for t in self.windows() if "Move " in t or "Sync to" in t), None)
+
+    def elsewhere(self, digest, percent):
+        """The other device reads the open book to `percent`."""
+        page = f"math.floor(T.reader().document:getPageCount() * {percent} / 100 + 0.5)"
+        self.server.put(digest, percent / 100, self(f"return T.reader().document:getPageXPointer({page})"))
+
+    def radio(self):
+        return self("return T.log") or []
+
+
+SCENARIOS = {}
+
+
+def scenario(kind="kindle", settings=""):
+    def add(run):
+        SCENARIOS[run.__name__] = (run, kind, settings)
+        return run
+
+    return add
+
+
+def same(got, want):
+    assert got == want, f"{got!r} is not {want!r}"
+
+
+def synced(r, percent=10):
+    """Starts with book one, read here to `percent` and synced."""
+    r.network(True)
+    r.start("one")
+    digest = r.digest()
+    r.go(percent)
+    r.sleep()
+    r.until(lambda: r.server.percent(digest) == percent and not r.queue(), "synced")
+    return digest
+
+
+def quiet(r, seconds=3.0):
+    """Nothing more happens: no question comes."""
+    limit = time.time() + seconds
+    while time.time() < limit:
+        same(r.question(), None)
+        time.sleep(0.2)
+
+
+@scenario()
+def flight_on_the_kindle(r):
+    """Offline mode: no radio, everything kept; turned off: sent, and no old place offered."""
+    one = synced(r)
+    r.offline()
+    assert any("still connected" in t for t in r.windows())
+    r.wifi(False)
+    r("T.log = {} T.clear()")
+    r.go(20)
+    r.sleep()
+    r.wake()
+    r.go(31)
+    r.sleep()
+    same(r.queue(), [31])  # one a day, without duplicates
+    r.wake()
+    r.close()
+    r.open("two")
+    two = r.digest()
+    r.go(40)
+    r.close()
+    time.sleep(2)
+    r.open("one")
+    time.sleep(3)
+    same(r.radio(), [])
+    same(r.queue(), [31, 40])
+    same((r.server.percent(one), r.server.percent(two)), (10, None))
+    r.network(True)
+    r.server.log.clear()
+    r.offline()
+    r.until(lambda: not r.queue(), "sent")
+    same(r.radio(), ["radio on"])
+    same((r.server.percent(one), r.server.percent(two)), (31, 40))
+    same(r.server.log[0], ("get", one))
+    quiet(r)
+    same(r.at(), 31)
+
+
+@scenario()
+def restart_in_offline_mode(r):
+    synced(r)
+    r.offline()
+    r.wifi(False)
+    r.go(25)
+    r.quit()
+    same(r.queue(), [25])
+    r.start("one")
+    same(r("return G_reader_settings:isTrue('offline_mode')"), True)
+    time.sleep(2)
+    same(r.radio(), [])
+    footer = r("local f = T.reader().view.footer f.settings.all_at_once = true f:updateFooterTextGenerator() return f:genAllFooterText()")
+    assert "Offline" in footer, footer
+    r.close()
+    title = r("return require('apps/filemanager/filemanager').instance.title_bar.subtitle_widget.text")
+    assert title.startswith("Offline mode · "), title
+    r.network(True)
+    r.offline()  # in the file browser: sends without a book
+    r.until(lambda: not r.queue(), "sent from the file browser")
+    title = r("return require('apps/filemanager/filemanager').instance.title_bar.subtitle_widget.text")
+    assert "Offline" not in title, title
+
+
+@scenario(settings='["auto_restore_wifi"] = true, ["wifi_was_on"] = true')
+def offline_mode_restores_no_wifi(r):
+    r.network(True)
+    r.start("one")
+    r.until(lambda: "radio restored" in r.radio(), "KOReader restores Wi-Fi")
+    time.sleep(1)
+    r.offline()
+    r.wifi(False)
+    r.quit()
+    r.start("one")
+    r("T.log = {}")
+    r.sleep()
+    r.wake()
+    time.sleep(3)
+    same(r.radio(), [])
+
+
+@scenario()
+def by_hand_in_offline_mode(r):
+    """A connection made on purpose syncs; without one KOReader says why it doesn't."""
+    one = synced(r)
+    r.offline()
+    r.wifi(False)
+    r("T.log = {} T.clear()")
+    r.go(22)
+    r("T.reader().kosync:onKOSyncPushProgress()")
+    assert "Your place is kept" in r.windows()[0]
+    same(r.queue(), [22])
+    r("T.clear() T.reader().kosync:onKOSyncPullProgress()")
+    assert "Offline mode is on" in r.windows()[0]
+    r("T.clear() require('ui/network/manager'):runWhenOnline(function() end)")
+    assert "Offline mode is on" in r.windows()[0]
+    same(r.radio(), [])
+    r("T.clear() T.settle()")
+    r.connect()
+    r.until(lambda: r.server.percent(one) == 22, "syncs")
+    same(r("return G_reader_settings:isTrue('offline_mode')"), True)
+    same(r("return G_reader_settings:isTrue('wifi_was_on')"), False)
+    r.go(24)
+    r("require('ui/network/manager'):disableWifi(nil, true)")  # by hand: the last place still goes
+    same(r.server.percent(one), 24)
+
+
+@scenario()
+def no_network_at_all(r):
+    """Not in Offline mode: KOReader tries, keeps everything, and sends it later."""
+    one = synced(r)
+    r.wifi(False)
+    r.go(30)
+    r.sleep()
+    same(r.queue(), [30])
+    r.wake()
+    time.sleep(2)
+    same(r.queue(), [30])
+    r.network(True)  # the attempt that is still running finds it
+    r.until(lambda: r.server.percent(one) == 30 and not r.queue(), "sent")
+    quiet(r)
+
+
+def trouble(mode, says):
+    def run(r):
+        """Connected, but not to the sync server: nothing is lost, offered or frozen."""
+        one = synced(r)
+        r.server.mode = mode
+        r.go(33)
+        r.sleep()
+        time.sleep(2)
+        r("T.forget_late = true")
+        r.wake()
+        time.sleep(4)
+        same(r.queue(), [33])
+        same(r.question(), None)
+        blocked = r("return T.late")
+        assert blocked < 0.7, f"blocked for {blocked} s"
+        r("T.reader().kosync:onKOSyncPullProgress()")
+        r.until(lambda: any(says in t for t in r.windows()), says, 20)
+        same(r.at(), 33)
+        r.server.mode = "ok"
+        r.wake()
+        r.until(lambda: r.server.percent(one) == 33 and not r.queue(), "sent once it is back")
+        quiet(r)
+
+    run.__name__ = "trouble_" + mode.replace("-", "_")
+    return run
+
+
+for _mode, _says in {
+    "sign-in": "may want you to sign in",
+    "redirect": "may want you to sign in",
+    "down": "not the sync server",
+    "hang": "didn't answer",
+    "login": "didn't accept the login",
+}.items():
+    scenario()(trouble(_mode, _says))
+
+
+@scenario()
+def two_books_and_two_days(r):
+    one = synced(r)
+    r.wifi(False)
+    r.offline()
+    r.go(20)
+    r.sleep()
+    path = r.home / "settings/kosync_queue.lua"
+    text = path.read_text()
+    stamp = text.split('"queued_at"] = ')[1].split(",")[0]
+    path.write_text(text.replace(stamp, str(int(stamp) - DAY)))  # that was yesterday
+    r.wake()
+    r.go(28)
+    r.close()
+    r.open("two")
+    two = r.digest()
+    r.go(50)
+    r.close()
+    time.sleep(1.5)
+    same(r.queue(), [20, 28, 50])
+    r.server.log.clear()
+    r.connect()  # with no book open
+    r.until(lambda: not r.queue(), "sent")
+    same(r.server.puts(), [(one, 20), (one, 28), (two, 50)])
+
+
+@scenario()
+def a_refused_place_blocks_nothing(r):
+    one = synced(r)
+    r.server.refused.add(one)
+    r.wifi(False)
+    r.offline()
+    r.go(20)
+    r.close()
+    r.open("two")
+    two = r.digest()
+    r.go(50)
+    r.close()
+    time.sleep(1.5)
+    r.connect()
+    r.until(lambda: r.server.percent(two) == 50 and r.queue() == [20], "only the other one is sent")
+    r.server.refused.clear()
+    r.open("one")
+    r.until(lambda: r.server.percent(one) == 20 and not r.queue(), "sent later")
+
+
+@scenario()
+def both_moved_there_further(r):
+    """The other device is further: its place is offered, not overwritten; Cancel keeps ours."""
+    one = synced(r)
+    r.offline()
+    r.wifi(False)
+    r.go(20)
+    r.sleep()
+    r.wake()
+    r.elsewhere(one, 50)
+    r("T.clear()")
+    r.connect()
+    r("T.settle()")
+    r.until(r.question, "asked")
+    assert "50%" in r.question(), r.question()
+    same((r.at(), r.server.percent(one)), (20, 50))
+    r("return T.press(false)")
+    r.go(22)
+    r.sleep()
+    r.until(lambda: r.server.percent(one) == 22, "the user chose this one")
+
+
+@scenario()
+def both_moved_there_further_accepted(r):
+    one = synced(r)
+    r.wifi(False)
+    r.offline()
+    r.go(20)
+    r.sleep()
+    r.elsewhere(one, 50)
+    r.quit()
+    r.start("one")
+    r.connect()
+    r.until(r.question, "asked")
+    r("return T.press(true)")
+    same(r.at(), 50)
+    r.server.log.clear()
+    r.sleep()
+    time.sleep(2)
+    same((r.server.puts(), r.queue()), ([], []))
+
+
+@scenario()
+def both_moved_here_further(r):
+    one = synced(r)
+    r.offline()
+    r.wifi(False)
+    r.go(60)
+    r.elsewhere(one, 35)
+    r("T.settle()")
+    r.connect()
+    r.until(lambda: r.server.percent(one) == 60, "ours is sent")
+    quiet(r)
+    same(r.at(), 60)
+
+
+@scenario()
+def closed_book_behind_the_other_device(r):
+    """Nobody to ask: the further place stays on the server, and is offered at the next open."""
+    one = synced(r)
+    r.offline()
+    r.wifi(False)
+    r.go(20)
+    r.elsewhere(one, 50)
+    r.close()
+    time.sleep(1.5)
+    r.connect()
+    r.until(lambda: not r.queue(), "settled")
+    same(r.server.percent(one), 50)
+    r.open("one")
+    r.until(r.question, "asked")
+    assert "50%" in r.question()
+
+
+@scenario()
+def an_unread_book_sends_nothing(r):
+    """Open, look, sleep, close and leave without reading: a place that is behind stays there."""
+    one = synced(r, 40)
+    r.elsewhere(one, 30)  # reading a part again on the other device
+    r.server.log.clear()
+    r.wake()
+    r.until(r.question, "asked")
+    r("return T.press(false)")
+    r.sleep()
+    r.close()
+    time.sleep(1.5)
+    r.open("one")
+    time.sleep(2)
+    r.quit()
+    r.start("one")
+    r.until(r.question, "asked again")
+    r.quit()
+    same((r.server.puts(), r.server.percent(one)), ([], 30))
+
+
+@scenario()
+def a_page_turned_while_connecting(r):
+    """It doesn't make an old place newer than the server's."""
+    one = synced(r, 40)
+    r.elsewhere(one, 30)
+    r.wifi(False)
+    r.wake()
+    time.sleep(1.5)
+    r.go(41)
+    r.server.log.clear()
+    r.network(True)
+    r.until(r.question, "asked")
+    assert "30%" in r.question()
+    same(r.server.puts(), [])
+
+
+@scenario()
+def by_hand(r):
+    one = synced(r)
+    r.elsewhere(one, 50)
+    r.go(12)
+    r("T.reader().kosync:onKOSyncPullProgress()")
+    r.until(lambda: r.at() == 50, "moves at once")
+    same((r.question(), r.server.percent(one)), (None, 50))
+    r.go(5)
+    r("T.clear() T.reader().kosync:onKOSyncPushProgress()")
+    r.until(lambda: r.server.percent(one) == 5, "sent, though it is behind")
+    r.until(lambda: any("Your place was sent" in t for t in r.windows()), "said so")
+
+
+@scenario()
+def tells_the_wifi_patch(r):
+    """Also after a failed sync, so that KOReader's own Wi-Fi goes off again (see wifi.lua)."""
+    synced(r)
+    r("""local nm = require("ui/network/manager")
+    local done = nm.automaticSyncDone
+    nm.automaticSyncDone = function(...) table.insert(T.log, "done") return done(...) end
+    T.log = {}""")
+    r.server.mode = "sign-in"
+    r.go(15)
+    r.sleep()
+    time.sleep(3)
+    same(r.queue(), [15])
+    same(set(r.radio()), {"done"})
+
+
+@scenario("phone")
+def flight_on_the_phone(r):
+    """Without a network the phone just queues: the Wi-Fi settings never open by themselves."""
+    one = synced_phone(r)
+    r.wifi(False)
+    r.go(20)
+    r.sleep()
+    r.wake()
+    r.close()
+    r.open("two")
+    two = r.digest()
+    r.go(40)
+    r.sleep()
+    r.wake()
+    time.sleep(3)
+    same(r.radio(), [])
+    same(r.queue(), [20, 40])
+    r.wifi(True)  # Android doesn't tell KOReader
+    r.wake()
+    r.until(lambda: not r.queue(), "a wake sends it")
+    same((r.server.percent(one), r.server.percent(two)), (20, 40))
+    quiet(r)
+    r.wifi(False)
+    r("T.reader().kosync:onKOSyncPullProgress()")  # by hand they do
+    same(r.radio(), ["wifi settings"])
+
+
+@scenario("phone")
+def offline_mode_on_the_phone(r):
+    one = synced_phone(r)
+    r.offline()
+    r.wifi(False)
+    r.go(20)
+    r.sleep()
+    r.quit()
+    r.start()  # the file browser
+    r.offline()
+    assert "no network yet" in r.windows()[0]
+    same((r.radio(), r.queue()), ([], [20]))
+    r.wifi(True)
+    r('T.event("Resume")')
+    r.until(lambda: r.server.percent(one) == 20, "sent from the file browser")
+
+
+@scenario("phone")
+def leaving_sends_the_last_place(r):
+    one = synced_phone(r)
+    r.go(27)
+    r.quit()
+    same((r.server.percent(one), r.queue()), (27, []))
+
+
+def synced_phone(r):
+    r.network(True)
+    (r.home / "radio").touch()
+    r.start("one")
+    digest = r.digest()
+    r.go(10)
+    r.sleep()
+    r.until(lambda: r.server.percent(digest) == 10 and not r.queue(), "synced")
+    return digest
+
+
+def play(name):
+    run, kind, settings = SCENARIOS[name]
+    server = Server()
+    with tempfile.TemporaryDirectory() as folder:
+        reader = Reader(folder, server, kind, settings)
+        try:
+            run(reader)
+            log = reader.log()
+            for bad in ("Patching failed", "WARN  offline-sync", "WARN  sync-sources", "error occurred while executing"):
+                assert bad not in log, log[log.index(bad) - 500 :][:2000]
+        finally:
+            reader.kill()
+            server.http.shutdown()
+            server.http.server_close()
+
+
+@unittest.skipUnless(KOREADER, "KOREADER isn't set")
+class OfflineSync(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        only = os.environ.get("SCENARIO")
+        names = [n for n in SCENARIOS if not only or n in only.split(",")]
+        pool = ThreadPoolExecutor(min(8, max(2, (os.cpu_count() or 2) // 2)))
+        cls.addClassCleanup(pool.shutdown)
+        cls.runs = {name: pool.submit(play, name) for name in names}
+
+
+def _test(name):
+    def test(self):
+        if name not in self.runs:
+            self.skipTest("not asked for")
+        self.runs[name].result()
+
+    return test
+
+
+for _name in SCENARIOS:
+    setattr(OfflineSync, f"test_{_name}", _test(_name))
+
+
+if __name__ == "__main__":
+    unittest.main()

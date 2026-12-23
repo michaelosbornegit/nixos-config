@@ -38,6 +38,14 @@ local function press(widget, text)
     found.callback()
 end
 
+local function percentAt(ui, xpointer)
+    local here = ui.document:getXPointer()
+    ui.rolling:onGotoXPointer(xpointer)
+    local percent = ui.kosync:getLastPercent()
+    ui.rolling:onGotoXPointer(here)
+    return percent
+end
+
 local function run(ui, index)
     local case = cases[index]
     if not case then
@@ -52,7 +60,7 @@ local function run(ui, index)
     kosync.last_page_turn_timestamp = case.newer and os.time() + 1000 or 0
     write("answer.json", {
         name = case.name, reply = case.reply, details = case.details, slow = case.slow,
-        progress = { percentage = case.new / 100, progress = xpointer(case.new), device = "Example Bridge",
+        progress = { percentage = case.arrive and percentAt(ui, xpointer(case.new)) or case.new / 100, progress = xpointer(case.new), device = "Example Bridge",
             device_id = "bridge", timestamp = os.time() },
     })
     local result = { name = case.name }
@@ -62,14 +70,16 @@ local function run(ui, index)
     result.blocked = seconds(start)
     result.moved_at_once = math.floor(kosync:getLastPercent() * 100 + 0.5)
     result.pulled = kosync.pull_timestamp ~= 0
+    if case.arrive then ui.rolling:onGotoXPointer(xpointer(case.new)) end
     if case.turn then ui.rolling:onGotoViewRel(1) end
     local before = kosync:getLastPercent()
 
     local function look()
         local widget = UIManager:getTopmostVisibleWidget()
         if not (widget and widget.modal and widget.text) then
-            if seconds(start) > 8 or case.close and seconds(start) > 1 then
+            if seconds(start) > 8 or (case.close or case.arrive) and seconds(start) > 1.5 then
                 result.shown = false
+                kosync.pull_timestamp = 0
                 run(ui, index + 1)
                 return
             end
@@ -82,6 +92,7 @@ local function run(ui, index)
             result.first = widget
             kosync.pull_timestamp = 0
             kosync:getProgress(false, false)
+            result.first_still_open = UIManager:isWidgetShown(result.first)
             UIManager:scheduleIn(0.05, look)
             return
         elseif case.again then
@@ -90,7 +101,6 @@ local function run(ui, index)
                 UIManager:scheduleIn(0.05, look)
                 return
             end
-            result.first_still_open = UIManager:isWidgetShown(result.first)
             result.first = nil
         end
         UIManager:forceRePaint()

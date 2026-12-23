@@ -61,7 +61,7 @@ A pull by hand still moves without asking, and its message shows the same.
 - The sync server (the plugin's custom server) must answer `/reading-sources`; the patch
   says how. It is asked only when a popup is due, in the background, for 4 seconds at most.
   Without an answer the normal popup comes, with a line that says so.
-- "Unknown" means the server can't tell, or its place is no longer the one on offer.
+- "Unknown" means the server can't tell, or its place is more than 3 points from the one on offer.
 - Cancel, OK and the plugin's settings for syncing forward and backward are untouched.
 
 ## Wi-Fi off after sync (Kindle)

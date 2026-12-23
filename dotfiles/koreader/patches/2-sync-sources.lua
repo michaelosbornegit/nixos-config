@@ -243,6 +243,7 @@ end
 
 local function showWithDetails(kosync, digest, widget, new, old, moved)
     cancelPending()
+    closeShown() -- OK on it would move to an outdated place
     local function show(answer)
         if Device.screen_saver_mode then -- asleep again: after the wake
             UIManager:scheduleIn(2, show, answer)
@@ -250,18 +251,18 @@ local function showWithDetails(kosync, digest, widget, new, old, moved)
             return
         end
         cancel_pending = nil
+        -- Pages turned meanwhile may have led to the very place: nothing left to ask.
+        if not moved and kosync:getLastPercent() * 100 == new then return end
         local ok, err = pcall(function()
             local details = describe(answer, new, kosync.device_id, os.time())
             if moved then
                 widget.timeout = MESSAGE_TIME
                 changeText(widget, message(widget.text, new, old, details), details)
             else
-                -- Pages may have been turned since.
                 changeText(widget, question(widget.text, new, kosync:getLastPercent() * 100, details), details)
             end
         end)
         if not ok then logger.warn("sync-sources:", err) end
-        closeShown() -- else OK on the older one, underneath, would move to an outdated place
         shown = widget
         UIManager:show(widget)
     end

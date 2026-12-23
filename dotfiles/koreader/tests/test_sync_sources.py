@@ -58,6 +58,7 @@ def cases(size):
         {"name": "timeout", "here": 29, "new": 31, "press": "OK", "turn": True, "reply": "hang"},
         {"name": "slow", "here": 29, "new": 31, "slow": [1.7, 3], "details": details("new", 31.4, NEW, HERE, OLD)},
         {"name": "again", "here": 29, "new": 31, "again": True, "details": details("new", 31.4, NEW, HERE, OLD)},
+        {"name": "arrived", "here": 29, "new": 31, "arrive": True, "details": details("new", 31.4, NEW)},
         {"name": "missing", "here": 29, "new": 24, "reply": "404"},
         {"name": "garbage", "here": 29, "new": 31, "reply": "garbage"},
         {"name": "wrong-shape", "here": 29, "new": 31, "details": {"current": None, "sources": [1]}},
@@ -210,7 +211,10 @@ class Kindle(unittest.TestCase):
 
     def test_a_newer_popup_replaces_the_older_one(self):
         self.assertTrue(self.results["again"]["shown"])
-        self.assertFalse(self.results["again"]["first_still_open"])
+        self.assertFalse(self.results["again"]["first_still_open"])  # not even while the newer one waits
+
+    def test_no_question_once_you_are_there(self):
+        self.assertFalse(self.results["arrived"]["shown"])
 
     def test_by_hand(self):
         for name, percent in (("by-hand", 31), ("by-hand-missing", 24)):

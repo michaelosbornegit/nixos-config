@@ -963,6 +963,55 @@ def killed_with_a_place_held(r):
 
 
 @scenario("phone")
+def killed_with_a_place_held_and_read_on(r):
+    """Reading on, past their place and later than it, doesn't answer the question."""
+    one = held_phone(r)
+    r.kill()
+    r.network(False)
+    r.start("one")
+    r.go(65)
+    r.sleep()
+    same(r.queue(), [65])
+    r.network(True)
+    r.server.log.clear()
+    r.wake()
+    r.until(r.question, "asked")
+    same((r.server.puts(), r.server.percent(one), r.queue()), ([], 60, [65]))
+    r("return T.press(false)")
+    r.until(lambda: r.server.percent(one) == 65 and not r.queue(), "answered")
+
+
+@scenario()
+def reading_on_while_asked(r):
+    one = synced(r)
+    r.elsewhere(one, 60)
+    r.go(20)
+    r.wake()
+    r.until(r.question, "asked")
+    r.go(65)
+    r.sleep()
+    time.sleep(2.5)
+    same((r.server.percent(one), r.queue()), (60, [65]))
+    r('T.event("Close")')  # as when powering off
+    time.sleep(2.5)
+    same((r.server.percent(one), r.queue()), (60, [65]))
+
+
+@scenario()
+def a_server_without_timestamps(r):
+    """kosync then goes by the percentages, and ours may be further by the time of the answer."""
+    kosync = r.home / "settings/kosync.lua"
+    kosync.write_text(kosync.read_text().replace('["sync_backward"] = 1', '["sync_backward"] = 3'))
+    one = synced(r)
+    r.elsewhere(one, 60)
+    del r.server.places[one]["timestamp"]
+    r.go(55)
+    r('T.settle() T.reader().kosync:getProgress(true, false) T.go(61)')
+    r.until(r.question, "asked")
+    same((r.server.percent(one), r.at()), (60, 61))
+
+
+@scenario("phone")
 def killed_after_ok(r):
     """KOReader hasn't saved the book by itself yet: it must not open at the old place and send that."""
     one = held_phone(r)

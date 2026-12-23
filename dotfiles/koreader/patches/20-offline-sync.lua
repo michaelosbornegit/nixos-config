@@ -144,11 +144,15 @@ local function unqueue(matches)
     if #left < #items then Queue:save(left) end
 end
 
+-- tried: "held" (until the question is answered), "refused" by the server, or nil
 local function markTried(matches, tried)
     local Queue, changed = queue(), false
     local items = Queue:load()
     for _, item in ipairs(items) do
-        if matches(item) and item.tried ~= tried then item.tried, changed = tried, true end
+        if matches(item) and item.tried ~= tried then
+            item.tried, changed = tried, true
+            if not tried then item.reached_at = nil end
+        end
     end
     if changed then Queue:save(items) end
 end
@@ -199,8 +203,10 @@ local function keepPlace(kosync, always)
         percentage = now.percentage,
         device = kosync.settings.kosync_hostname or Device.model,
         device_id = kosync.device_id,
-        -- When it was reached is unknown, so it never counts as later than another device's.
-        reached_at = kosync.offline_sync_recovered == tostring(now.progress) and 0 or nil,
+        -- 0: never counts as later than another device's place. When it was reached is
+        -- unknown, or it follows one that is held: reading on isn't an answer.
+        reached_at = (kosync.offline_sync_recovered == tostring(now.progress)
+            or last and (last.tried == "held" or last.reached_at)) and 0 or nil,
     }
     saveBook(kosync)
     Queue:push(item)
@@ -375,11 +381,13 @@ local function handOver(job, theirs, held)
     ConfirmBox.new = function(class, options)
         options.cancel_callback = function() turnedDown(digest, theirs) end
         options.dismissable = false -- a page tapped beside it isn't an answer
+        options.onClose = function(box) UIManager:close(box) return true end -- nor is powering off
         return new(class, options)
     end
     -- Both moved: ask, whatever kosync is set to do with newer places and older ones.
-    local turned, forward = kosync.last_page_turn_timestamp, kosync.settings.sync_forward
-    if held then kosync.last_page_turn_timestamp, kosync.settings.sync_forward = 0, 1 end
+    local settings = kosync.settings
+    local turned, forward, backward = kosync.last_page_turn_timestamp, settings.sync_forward, settings.sync_backward
+    if held then kosync.last_page_turn_timestamp, settings.sync_forward, settings.sync_backward = 0, 1, 1 end
     local Client = require("KOSyncClient")
     local get_progress = Client.get_progress
     Client.get_progress = function(_, _, _, _, callback) callback(true, theirs) end
@@ -387,7 +395,7 @@ local function handOver(job, theirs, held)
     local ok, err = pcall(kosync.offline_sync_getProgress, kosync, false, job.by_hand)
     Client.get_progress = get_progress
     ConfirmBox.new = own_new
-    kosync.last_page_turn_timestamp, kosync.settings.sync_forward = turned, forward
+    kosync.last_page_turn_timestamp, settings.sync_forward, settings.sync_backward = turned, forward, backward
     if not ok then logger.warn("offline-sync:", err) end
 end
 
@@ -402,7 +410,7 @@ local function hear(job, line)
             unqueue(matches)
             setHere(item.document, item.progress, item.percentage)
         else
-            markTried(matches, true)
+            markTried(matches, line.own == "held" and "held" or "refused")
         end
         if job.push and item.document == job.digest then job.sent = line.own == "sent" end
     elseif line.theirs and alive(job.pull) and not Device.screen_saver_mode then

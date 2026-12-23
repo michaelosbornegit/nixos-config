@@ -236,6 +236,7 @@ class Phone(DeviceTest):
         self.command("install")
         self.assertFalse((self.home / "patches" / ks.WIFI_PATCH).exists())
         self.assertTrue((self.home / "patches" / ks.SOURCES_PATCH).exists())
+        self.assertTrue((self.home / "patches" / ks.OFFLINE_PATCH).exists())
         self.start()
         got = self.get(ks.READER)
         self.assertEqual(got["night_mode"], True)

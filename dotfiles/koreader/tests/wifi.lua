@@ -21,7 +21,10 @@ end
 local clock, queue = 0, {}
 local UIManager = {}
 function UIManager:getElapsedTimeSinceBoot() return time.s(clock) end
-function UIManager:scheduleIn(s, f) table.insert(queue, { at = clock + s, f = f }) end
+function UIManager:scheduleIn(s, f, ...)
+    local args = { ... }
+    table.insert(queue, { at = clock + s, f = f, run = function() f(unpack(args)) end })
+end
 function UIManager:unschedule(f)
     for i = #queue, 1, -1 do if queue[i].f == f then table.remove(queue, i) end end
 end
@@ -32,12 +35,12 @@ local function run(seconds)
         if not queue[1] or queue[1].at > stop then break end
         local task = table.remove(queue, 1)
         clock = task.at
-        task.f()
+        task.run()
     end
     clock = stop
 end
 
-local radio, bytes, pushes
+local radio, bytes, pushes, online, queued, sent
 local KOSync
 local function traffic(n)
     bytes = bytes + n
@@ -45,6 +48,7 @@ local function traffic(n)
 end
 local function reset()
     clock, queue, radio, bytes, pushes = clock + 1000, {}, 0, 0, 0
+    online, queued, sent = true, 0, 0
     traffic(0)
     put("/sys/class/net/wlan0/statistics/tx_bytes", "0\n")
     put("/proc/net/tcp", "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n")
@@ -70,7 +74,15 @@ local function reset()
         KOSync:updateProgress(false, false) -- kosync's onNetworkDisconnecting
         self:turnOffWifi()
     end
-    KOSync = { push_timestamp = 0, pull_timestamp = 0 }
+    function NetworkMgr:isOnline() return radio == 1 and online end
+    function NetworkMgr:beforeWifiAction(cb)
+        if radio == 0 then self:requestToTurnOnWifi() end
+        UIManager:scheduleIn(5, cb)
+    end
+    KOSync = { push_timestamp = 0, pull_timestamp = 0, settings = { username = "u", userkey = "k" } }
+    function KOSync:_onCloseDocument() if radio == 0 then queued = 1 end end
+    function KOSync:drainQueue() sent, queued = sent + queued, 0 end
+    package.loaded["KOSyncQueue"] = { count = function() return queued end }
     function KOSync:updateProgress() self.push_timestamp = clock pushes = pushes + 1 end
     function KOSync:getProgress(_, _, skip) if not skip then self.pull_timestamp = clock end end
     package.loaded["device"] = Device
@@ -150,4 +162,18 @@ end)
 test("exit: off when ours and idle, else left alone", function(device, nm)
     nm:requestToTurnOnWifi(); pull(); device:exit() off("ours")
     radio = 1; device:exit() on("not ours")
+end)
+
+test("closing a book with Wi-Fi off sends its progress, then off again", function()
+    KOSync:_onCloseDocument(); run(10) on("sending") assert(sent == 1)
+    run(100) off("sent")
+end)
+
+test("closing a book: nothing is dropped while the network doesn't work", function()
+    online = false; KOSync:_onCloseDocument(); run(60) assert(sent == 0 and queued == 1)
+    run(100) off("gave up")
+end)
+
+test("closing a book with Wi-Fi on needs nothing more", function(_, nm)
+    nm:requestToTurnOnWifi(); KOSync:_onCloseDocument(); run(10) assert(sent == 0)
 end)

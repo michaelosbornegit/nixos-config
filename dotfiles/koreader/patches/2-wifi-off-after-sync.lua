@@ -11,6 +11,8 @@
 --   * then waits for as long as anything is still using the network
 --   * leaves Wi-Fi alone while the Kindle sleeps or is going to sleep: the push on sleep
 --     has the time until powerd suspends (about 115 s), and the wait starts at the wake
+--   * syncs a closed book too: kosync only queues its progress when Wi-Fi is off, so turn it
+--     on and send the queue. On exit there is no time for that and it stays queued
 --   * on exit switches it off at once, unless in use: nothing would do it later
 
 local Device = require("device")
@@ -202,6 +204,19 @@ for _, name in ipairs({ "runWhenOnline", "runWhenConnected", "willRerunWhenOnlin
     end
 end
 
+-- Sends what closing a book queued. kosync drops a queued item once it has tried to send
+-- it, so make sure the network really works first; if it never does, the queue stays.
+local function sendQueue(kosync, tries)
+    if NetworkMgr:isOnline() then
+        kosync:drainQueue()
+        syncFinished()
+    elseif tries > 1 then
+        UIManager:scheduleIn(1, sendQueue, kosync, tries - 1)
+    else
+        syncFinished()
+    end
+end
+
 -- Syncs run to the end inside these calls. The timestamp moves only when one really ran,
 -- not when it was skipped (too soon after the last) or put off until Wi-Fi is up.
 userpatch.registerPatchPluginFunc("kosync", function(KOSync)
@@ -215,6 +230,19 @@ userpatch.registerPatchPluginFunc("kosync", function(KOSync)
             if not interactive and self[stamp] ~= before then syncFinished() end
             return result
         end
+    end
+    -- After a moment, so that the book closes first. If another one was opened by then, its
+    -- own sync is already connecting: that sends the queue and this request is dropped.
+    local onCloseDocument = KOSync._onCloseDocument
+    KOSync._onCloseDocument = function(self, ...)
+        local result = onCloseDocument(self, ...)
+        if self.settings.username and self.settings.userkey then
+            UIManager:scheduleIn(1, function()
+                if require("KOSyncQueue"):count() == 0 then return end
+                NetworkMgr:beforeWifiAction(function() sendQueue(self, 10) end)
+            end)
+        end
+        return result
     end
 end)
 

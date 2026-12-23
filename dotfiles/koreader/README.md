@@ -55,8 +55,9 @@ KOReader turns Wi-Fi on to sync reading progress and leaves it on. The patch tur
 about 90 seconds after an automatic sync, if KOReader turned it on by itself and nothing is
 using it. Wi-Fi that was already on stays on, so turn it off once by hand to start with.
 The 90 seconds count from the wake if the Kindle slept, which gives other programs time to
-use the connection. Closing a book while Wi-Fi is off queues its progress for the next
-connection; sleeping with the book open sends it right away.
+use the connection. Sleeping with a book open syncs right away. So does closing a book: the
+patch turns Wi-Fi on for it if needed. If that fails, or KOReader exits, the progress stays
+queued for the next connection.
 
 ## Tests
 

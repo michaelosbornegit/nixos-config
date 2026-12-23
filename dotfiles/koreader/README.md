@@ -8,6 +8,7 @@ it is on the device, including the look of books that were opened before.
   override it. A `/` goes one table down (`footer/time`), and `null` removes the key,
   which puts KOReader's own default back
 - `patches/1-declared-settings.lua`: applies them
+- `patches/2-sync-sources.lua`: both devices, see below
 - `patches/2-wifi-off-after-sync.lua`: Kindle only, see below
 
 This repo is public. Only the settings listed in `ALLOWED` in `koreader-settings.py` can go
@@ -49,6 +50,20 @@ To change a setting for good: change it in KOReader, `capture`, commit, `install
 - `screensaver_type` is Kindle only: on Android, KOReader has no sleep screen.
 - Size, margins and gamma aren't in `phone.json` yet, so `capture phone` offers them.
 
+## Where the new place came from
+
+When progress sync asks whether to move, the popup also says which app and device the place
+came from and when, whether it moves you back, and where the other apps and devices are.
+A pull by hand still moves without asking, and its message shows the same.
+
+![The popups on the Kindle](screenshots/sync-kindle.png)
+
+- The sync server (the plugin's custom server) must answer `/reading-sources`; the patch
+  says how. It is asked only when a popup is due, in the background, for 4 seconds at most.
+  Without an answer the normal popup comes, with a line that says so.
+- "Unknown" means the server can't tell, or its place is no longer the one on offer.
+- Cancel, OK and the plugin's settings for syncing forward and backward are untouched.
+
 ## Wi-Fi off after sync (Kindle)
 
 KOReader turns Wi-Fi on to sync reading progress and leaves it on. The patch turns it off
@@ -65,3 +80,6 @@ queued for the next connection.
 export KOREADER=$(nix build --no-link --print-out-paths nixpkgs#koreader)/lib/koreader
 nix-shell -p python3 --run 'python3 -m unittest discover -s dotfiles/koreader/tests'
 ```
+
+`test_sync_sources.py` runs KOReader without a window. `SCREENSHOTS=<folder>` keeps a
+picture of every popup.

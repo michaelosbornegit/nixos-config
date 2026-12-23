@@ -16,7 +16,8 @@ GESTURES = "settings/gestures.lua"
 STATE = "declared-settings"
 SETTINGS_PATCH = "1-declared-settings.lua"
 WIFI_PATCH = "2-wifi-off-after-sync.lua"
-PATCHES = {"kindle": [SETTINGS_PATCH, WIFI_PATCH], "phone": [SETTINGS_PATCH]}
+SOURCES_PATCH = "2-sync-sources.lua"
+PATCHES = {"kindle": [SETTINGS_PATCH, SOURCES_PATCH, WIFI_PATCH], "phone": [SETTINGS_PATCH, SOURCES_PATCH]}
 DEVICES = tuple(PATCHES)
 UNSET = object()  # the key isn't there; null in the repo's JSON
 

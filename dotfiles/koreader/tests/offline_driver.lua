@@ -82,6 +82,11 @@ function T.press(ok)
     end
     return false
 end
+-- A tap in the corner of the screen, beside whatever is open.
+function T.tap()
+    local Geom = require("ui/geometry")
+    UIManager:sendEvent(require("ui/event"):new("Gesture", { ges = "tap", pos = Geom:new{ x = 590, y = 400, w = 0, h = 0 }, time = 0 }))
+end
 function T.clear()
     for i = #UIManager._window_stack, 1, -1 do
         local widget = UIManager._window_stack[i].widget

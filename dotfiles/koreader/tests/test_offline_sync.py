@@ -4,6 +4,7 @@ window, with a made-up radio and sync server. The scenarios run side by side."""
 import json
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
@@ -135,6 +136,7 @@ class Reader:
         self.process = subprocess.Popen(
             [Path(KOREADER).parent.parent / "bin/koreader", str(self.home / f"{book}.txt" if book else self.home)],
             cwd=KOREADER, env=env, stdout=self.file, stderr=self.file, stdin=subprocess.DEVNULL,
+            start_new_session=True,
         )  # fmt: skip
         self("return 1")
         if book:
@@ -164,7 +166,7 @@ class Reader:
 
     def kill(self):
         if self.process and self.process.poll() is None:
-            self.process.kill()
+            os.killpg(self.process.pid, signal.SIGKILL)  # the launcher and KOReader
             self.process.wait()
 
     def until(self, check, what, seconds=12):
@@ -638,6 +640,66 @@ def asks_whatever_kosync_is_set_to_for_older_places(r):
     r.connect()
     r.until(r.question, "asked")
     same((r.server.percent(one), r.queue()), (60, [50]))
+
+
+def always_asks(forward):
+    def run(r):
+        """Both moved: a question, also if kosync moves by itself or never."""
+        kosync = r.home / "settings/kosync.lua"
+        kosync.write_text(kosync.read_text().replace('["sync_forward"] = 1', f'["sync_forward"] = {forward}'))
+        one = synced(r)
+        r.offline()
+        r.wifi(False)
+        r.go(60)
+        r.sleep()
+        time.sleep(1.2)
+        r.elsewhere(one, 20)
+        r.wake()
+        r("T.settle()")
+        r.connect()
+        r.until(r.question, "asked")
+        same((r.at(), r.queue(), r("return T.reader().kosync.settings.sync_forward")), (60, [60], forward))
+        r("T.tap()")  # beside it: no answer
+        time.sleep(1.5)
+        assert r.question()
+        same((r.server.percent(one), r.queue()), (20, [60]))
+
+    run.__name__ = f"always_asks_{forward}"
+    return run
+
+
+scenario()(always_asks(2))
+scenario()(always_asks(3))
+
+
+@scenario()
+def after_a_crash(r):
+    """KOReader saved the place in the book, but died before queueing it."""
+    one = synced(r)
+    r.wifi(False)
+    r.offline()
+    r.go(55)
+    r("T.reader():saveSettings()")
+    r.kill()
+    same(r.queue(), [])
+    r.start("one")
+    r.connect()
+    r.until(lambda: r.server.percent(one) == 55 and not r.queue(), "sent")
+
+
+@scenario()
+def after_a_crash_theirs_is_later(r):
+    one = synced(r)
+    r.wifi(False)
+    r.offline()
+    r.go(55)
+    r("T.reader():saveSettings()")
+    r.elsewhere(one, 42)
+    r.kill()
+    r.start("one")
+    r.connect()
+    r.until(r.question, "asked")
+    same((r.server.percent(one), r.queue()), (42, [55]))
 
 
 @scenario()

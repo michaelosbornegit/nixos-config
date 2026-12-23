@@ -191,6 +191,8 @@ local function keepPlace(kosync, always)
         percentage = now.percentage,
         device = kosync.settings.kosync_hostname or Device.model,
         device_id = kosync.device_id,
+        -- When it was reached is unknown, so it never counts as later than another device's.
+        reached_at = kosync.offline_sync_recovered == tostring(now.progress) and 0 or nil,
     }
     Queue:push(item)
     return item
@@ -255,7 +257,7 @@ local function talk(job, emit)
         local held = latest and not book.force and theirs.percentage and theirs.device_id ~= job.device_id
             and not known(book.seen) and not known(book.here) and not known(latest.item)
             and (theirs.percentage >= latest.item.percentage
-                or theirs.timestamp and theirs.timestamp > (latest.item.queued_at or 0))
+                or theirs.timestamp and theirs.timestamp > (latest.item.reached_at or latest.item.queued_at or 0))
         local own = result == "refused" and "kept" or nil
         for _, entry in ipairs(result == "ok" and book.items or {}) do
             local item = entry.item
@@ -361,11 +363,12 @@ local function handOver(job, theirs, held)
     local new, own_new = ConfirmBox.new, rawget(ConfirmBox, "new")
     ConfirmBox.new = function(class, options)
         options.cancel_callback = function() turnedDown(digest, theirs) end
+        options.dismissable = false -- a page tapped beside it isn't an answer
         return new(class, options)
     end
-    -- kosync takes a place older than the last page turn for an old one, and may not ask.
-    local turned = kosync.last_page_turn_timestamp
-    if held then kosync.last_page_turn_timestamp = 0 end
+    -- Both moved: ask, whatever kosync is set to do with newer places and older ones.
+    local turned, forward = kosync.last_page_turn_timestamp, kosync.settings.sync_forward
+    if held then kosync.last_page_turn_timestamp, kosync.settings.sync_forward = 0, 1 end
     local Client = require("KOSyncClient")
     local get_progress = Client.get_progress
     Client.get_progress = function(_, _, _, _, callback) callback(true, theirs) end
@@ -373,7 +376,7 @@ local function handOver(job, theirs, held)
     local ok, err = pcall(kosync.offline_sync_getProgress, kosync, false, job.by_hand)
     Client.get_progress = get_progress
     ConfirmBox.new = own_new
-    kosync.last_page_turn_timestamp = turned
+    kosync.last_page_turn_timestamp, kosync.settings.sync_forward = turned, forward
     if not ok then logger.warn("offline-sync:", err) end
 end
 
@@ -662,9 +665,18 @@ userpatch.registerPatchPluginFunc("kosync", function(KOSync)
         current = self
         local digest, now = self:getDocumentDigest(), here(self)
         if digest and now.progress and now.percentage then
-            -- Where reading starts. (The same page can come back under another name.)
-            self.offline_sync_opened = tostring(now.progress)
-            place(digest).here = place(digest).here or now
+            local known = place(digest).here
+            if not known then
+                known = now
+                setHere(digest, now.progress, now.percentage)
+            end
+            -- Where reading starts. (The same page can come back under another name.) If it
+            -- isn't the last synced place, KOReader ended without queueing it, in a crash say.
+            if samePlace(known, now) or math.abs(known.percentage - now.percentage) < SAME then
+                self.offline_sync_opened = tostring(now.progress)
+            else
+                self.offline_sync_recovered = tostring(now.progress)
+            end
         end
         return onReaderReady(self, ...)
     end

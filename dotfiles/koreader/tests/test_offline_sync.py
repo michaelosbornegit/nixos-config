@@ -489,7 +489,7 @@ def two_books_and_two_days(r):
     r.server.log.clear()
     r.connect()  # with no book open
     r.until(lambda: not r.queue(), "sent")
-    same(r.server.puts(), [(one, 20), (one, 28), (two, 50)])
+    same(r.server.puts(), [(one, 28), (two, 50)])  # only the latest of each
 
 
 @scenario()
@@ -1031,6 +1031,120 @@ def a_server_without_timestamps(r):
     r('T.settle() T.reader().kosync:getProgress(true, false) T.go(61)')
     r.until(r.question, "asked")
     same((r.server.percent(one), r.at()), (60, 61))
+    r.sleep()  # further now, but not an answer
+    time.sleep(2.5)
+    same((r.server.percent(one), r.queue()), (60, [61]))
+
+
+@scenario()
+def turned_down_once_isnt_for_ever(r):
+    one = synced(r)
+    r.elsewhere(one, 60)
+    r.go(20)
+    r.wake()
+    r.until(r.question, "asked")
+    r("return T.press(false)")
+    r.until(lambda: r.server.percent(one) == 20 and not r.queue(), "ours counts")
+    r.wifi(False)
+    r.go(23)
+    r.sleep()
+    time.sleep(1.2)
+    r.elsewhere(one, 60)  # there again, later
+    r.wake()
+    r.network(True)
+    r.until(r.question, "asked again")
+    same((r.server.percent(one), r.queue()), (60, [23]))
+
+
+@scenario()
+def back_to_the_last_synced_place(r):
+    """The other device returns, later, to where both were."""
+    one = synced(r)
+    r.offline()
+    r.wifi(False)
+    r.go(20)
+    r.sleep()
+    time.sleep(1.2)
+    r.elsewhere(one, 10)
+    r.wake()
+    r("T.settle()")
+    r.connect()
+    r.until(r.question, "asked")
+    same((r.server.percent(one), r.queue()), (10, [20]))
+
+
+@scenario()
+def lying_open(r):
+    """The place was reached when its page was turned, not when the device went to sleep."""
+    one = synced(r)
+    r.go(60)
+    time.sleep(1.2)
+    r.elsewhere(one, 20)
+    time.sleep(1.2)
+    r.sleep()
+    time.sleep(2.5)
+    same((r.server.percent(one), r.queue()), (20, [60]))
+
+
+@scenario()
+def reading_on_after_pushing_by_hand(r):
+    one = synced(r)
+    r.wifi(False)
+    r.go(20)
+    r("T.reader().kosync:onKOSyncPushProgress()")
+    r.go(25)
+    r.sleep()
+    r.server.log.clear()
+    r.network(True)
+    r.until(lambda: r.server.percent(one) == 25 and not r.queue(), "sent")
+    time.sleep(1.5)
+    same(r.server.puts(), [(one, 25)])
+
+
+@scenario()
+def answered_during_a_sync(r):
+    one = synced(r)
+    r.elsewhere(one, 60)
+    r.go(20)
+    r.wake()
+    r.until(r.question, "asked")
+    r.server.mode = "slow"
+    r.server.log.clear()
+    r("T.settle() T.reader().kosync:getProgress(true, false)")
+    r.until(lambda: r.server.log, "asking again")
+    r("return T.press(false)")
+    r.until(lambda: r.server.percent(one) == 20 and not r.queue(), "sent")
+    quiet(r)
+
+
+@scenario()
+def closed_during_a_slow_sync(r):
+    synced(r)
+    r.server.mode = "slow"
+    r.server.log.clear()
+    r.wake()
+    r.until(lambda: r.server.log, "a sync is running")
+    r.open("two")
+    two = r.digest()
+    r.go(40)
+    r.close()
+    r.until(lambda: r.server.percent(two) == 40 and not r.queue(), "sent")
+
+
+@scenario()
+def a_page_turned_while_connecting_with_nothing_queued(r):
+    """With kosync's default for older places."""
+    kosync = r.home / "settings/kosync.lua"
+    kosync.write_text(kosync.read_text().replace('["sync_backward"] = 1', '["sync_backward"] = 3'))
+    one = synced(r, 20)
+    time.sleep(1.2)
+    r.elsewhere(one, 60)
+    r.wifi(False)
+    r.wake()
+    time.sleep(1.5)
+    r.go(21)
+    r.network(True)
+    r.until(r.question, "asked")
 
 
 @scenario("phone")

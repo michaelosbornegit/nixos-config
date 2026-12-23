@@ -14,7 +14,7 @@
 --     merely open
 --   * one subprocess at a time talks to the server, so reading goes on meanwhile. For each
 --     book it first asks for the server's place. If another device has put a new one there,
---     ours is sent only when it is both further and later. Otherwise both moved: ours is
+--     our latest is sent only when it is both further and later. Otherwise both moved: ours is
 --     held in the queue until you answer the popup here. OK drops it, Cancel sends it
 --   * the popup, or moving at once after a pull by hand, is still kosync's own. It is
 --     given the server's place only if ours is held or there was nothing to send
@@ -82,8 +82,9 @@ local function writeTable(path, data)
 end
 
 -- What is known of each book, by kosync's digest:
---   here  the last place here that needs no sending: { progress, percentage }
---   seen  the last place of another device that was turned down here, likewise
+--   here  the last place here that needs no sending: { progress, percentage }, with the
+--         server's timestamp if it was taken over from there
+--   seen  the place of another device that was turned down here, likewise, until ours is sent
 --   at    when that last changed
 local places
 local function place(digest)
@@ -151,8 +152,7 @@ local function markTried(matches, tried)
     for _, item in ipairs(items) do
         if matches(item) and item.tried ~= tried then
             item.tried, changed = tried, true
-            -- Held: not later than another device's, whenever it is sent. Answered: as usual.
-            if tried ~= "refused" then item.reached_at = tried and 0 or nil end
+            if tried ~= "refused" then item.unsettled = tried and true or nil end
         end
     end
     if changed then Queue:save(items) end
@@ -166,8 +166,9 @@ local function here(kosync)
     return { progress = kosync:getLastProgress(), percentage = kosync:getLastPercent() }
 end
 
-local function setHere(digest, progress, percentage)
-    place(digest).here = { progress = progress, percentage = percentage }
+local function setHere(digest, progress, percentage, timestamp)
+    place(digest).here = { progress = progress, percentage = percentage, timestamp = timestamp }
+    place(digest).seen = nil
     savePlace(digest)
 end
 
@@ -204,10 +205,11 @@ local function keepPlace(kosync, always)
         percentage = now.percentage,
         device = kosync.settings.kosync_hostname or Device.model,
         device_id = kosync.device_id,
-        -- 0: never counts as later than another device's place. When it was reached is
+        -- Not queued_at: the book may have lain open for a while.
+        reached_at = kosync.last_page_turn_timestamp > 0 and kosync.last_page_turn_timestamp or nil,
+        -- Never counts as later than another device's place. When it was reached is
         -- unknown, or it follows one that is held: reading on isn't an answer.
-        reached_at = (kosync.offline_sync_recovered == tostring(now.progress)
-            or last and (last.tried == "held" or last.reached_at)) and 0 or nil,
+        unsettled = (kosync.offline_sync_recovered == tostring(now.progress) or last and last.unsettled) and true or nil,
     }
     saveBook(kosync)
     Queue:push(item)
@@ -263,33 +265,43 @@ local function talk(job, emit)
         if theirs.percentage then
             theirs.progress = type(got.body.progress) ~= "table" and tostring(got.body.progress) or nil
         end
-        local function known(ours)
+        local function near(ours)
             return ours and (math.abs(ours.percentage - theirs.percentage) < SAME
                 or tostring(ours.progress) == theirs.progress)
         end
-        -- Another device has moved since the last sync here. Our latest place counts for all
-        -- of the book's: older ones never decide.
-        local latest = book.items[#book.items]
-        local held = latest and not book.force and theirs.percentage and theirs.device_id ~= job.device_id
-            and not known(book.seen) and not known(latest.item)
-            -- (Found after a crash, behind the place that was taken over here: also ask.)
-            and (not known(book.here) or latest.item.reached_at and theirs.percentage > latest.item.percentage)
-            and (theirs.percentage >= latest.item.percentage
-                or theirs.timestamp and theirs.timestamp > (latest.item.reached_at or latest.item.queued_at or 0))
-        local own = result == "refused" and "kept" or nil
-        for _, entry in ipairs(result == "ok" and book.items or {}) do
-            local item = entry.item
-            if held then
-                own = "held"
-            else
-                local put, reply = request("update_progress", item.document, item.metadata, item.progress,
-                    item.percentage, item.device, item.device_id, function() end)
-                if put == "dead" then return emit({ dead = true, status = reply and reply.status }) end
-                own = put == "ok" and "sent" or "kept"
-                if own == "kept" then print("offline-sync: the server refuses a place:", reply.status) end
-            end
-            emit({ item = entry.index, own = own })
+        -- The same visit to that place, not a later return to it.
+        local function sameTime(ours)
+            return ours.timestamp and theirs.timestamp and math.abs(ours.timestamp - theirs.timestamp) < 1
         end
+        -- Only our latest place counts, and only that is sent: an older one could replace
+        -- theirs if the connection ends in between.
+        local entry = result == "ok" and book.items[#book.items]
+        local item = entry and entry.item
+        local held = false
+        if item and not book.force and theirs.percentage and theirs.device_id ~= job.device_id and not near(item) then
+            local newer = theirs.timestamp and theirs.timestamp > (item.reached_at or item.queued_at or 0)
+            local further = theirs.percentage > item.percentage
+            local turned_down = near(book.seen)
+                and (sameTime(book.seen) or not (book.seen.timestamp and theirs.timestamp))
+            -- They haven't moved since the last sync here.
+            local unmoved = near(book.here)
+                and (sameTime(book.here) or not theirs.timestamp or not (newer or item.unsettled))
+                -- (Found after a crash, behind the place that was taken over here: also ask.)
+                and not (item.unsettled and further)
+            held = not turned_down and not unmoved
+                and (newer or item.unsettled or theirs.percentage >= item.percentage)
+        end
+        local own = result == "refused" and "kept" or nil
+        if held then
+            own = "held"
+        elseif item then
+            local put, reply = request("update_progress", item.document, item.metadata, item.progress,
+                item.percentage, item.device, item.device_id, function() end)
+            if put == "dead" then return emit({ dead = true, status = reply and reply.status }) end
+            own = put == "ok" and "sent" or "kept"
+            if own == "kept" then print("offline-sync: the server refuses a place:", reply.status) end
+        end
+        if item then emit({ item = entry.index, own = own }) end
         if book.wanted then
             emit({ theirs = theirs, own = own })
         end
@@ -351,10 +363,11 @@ local function prepare(job)
             table.insert(book(item.document).items, { index = index, item = item })
         end
     end
-    -- An earlier job may have settled it since, but by hand means now.
+    -- An earlier job may have settled it since, but by hand means now. Unless you have read
+    -- on while it connected: then the place in the queue is the one to send.
     local forced = job.push and job.digest and book(job.digest)
     local last = forced and forced.items[#forced.items]
-    if forced and job.item and not (last and samePlace(last.item, job.item)) then
+    if forced and job.item and not (last and (last.item.queued_at or 0) >= job.item.queued_at) then
         table.insert(job.items, job.item)
         table.insert(forced.items, { index = #job.items, item = job.item })
     end
@@ -364,11 +377,13 @@ end
 local function alive(kosync) return kosync and kosync == current end
 
 local send
+local answered = {} -- when a question about a book was last answered, by digest
 
 -- Cancel in kosync's question: ours counts, so it no longer waits. Only an answer settles
 -- it, not a popup that was closed by sleep or with the book.
 local function turnedDown(digest, theirs)
-    place(digest).seen = { progress = theirs.progress, percentage = theirs.percentage }
+    answered[digest] = time.now()
+    place(digest).seen = { progress = theirs.progress, percentage = theirs.percentage, timestamp = theirs.timestamp }
     savePlace(digest)
     markTried(function(item) return item.document == digest end, nil)
     send()
@@ -388,7 +403,10 @@ local function handOver(job, theirs, held)
     -- Both moved: ask, whatever kosync is set to do with newer places and older ones.
     local settings = kosync.settings
     local turned, forward, backward = kosync.last_page_turn_timestamp, settings.sync_forward, settings.sync_backward
+    -- Else a page turned since the pull was asked for doesn't make their place an old one.
+    kosync.last_page_turn_timestamp = job.turned or turned
     if held then kosync.last_page_turn_timestamp, settings.sync_forward, settings.sync_backward = 0, 1, 1 end
+    kosync.offline_sync_theirs = theirs
     local Client = require("KOSyncClient")
     local get_progress = Client.get_progress
     Client.get_progress = function(_, _, _, _, callback) callback(true, theirs) end
@@ -400,28 +418,38 @@ local function handOver(job, theirs, held)
     if not ok then logger.warn("offline-sync:", err) end
 end
 
+-- Whether a question about the book was answered after this job looked at what is known.
+local function since(job, digest) return answered[digest] and answered[digest] >= job.began end
+
 local function hear(job, line)
     if line.dead then
         job.dead, job.status = true, line.status
         logger.info("offline-sync: no sync server there:", line.status or "no answer")
     elseif line.item then
         local item = job.items[line.item]
-        local function matches(other) return sameItem(other, item) end
+        -- This place and the book's older ones, but not one that was queued since.
+        local function matches(other)
+            if other.document ~= item.document then return false end
+            for _, had in ipairs(job.items) do
+                if sameItem(other, had) then return true end
+            end
+            return false
+        end
         if line.own == "sent" then
             unqueue(matches)
             setHere(item.document, item.progress, item.percentage)
-        else
+        elseif line.own == "kept" then
+            markTried(matches, "refused")
+        elseif not since(job, item.document) then
             -- Held is the whole book: pages may have been turned since this job began.
-            local held = line.own == "held"
-            markTried(held and function(other) return other.document == item.document end or matches,
-                held and "held" or "refused")
+            markTried(function(other) return other.document == item.document end, "held")
         end
         if job.push and item.document == job.digest then job.sent = line.own == "sent" end
     elseif line.theirs and alive(job.pull) and not Device.screen_saver_mode then
         job.answered = line.own ~= "kept"
         if line.own == "sent" then -- ours is the latest now
             job.pull.pull_timestamp = UIManager:getElapsedTimeSinceBoot()
-        elseif line.own ~= "kept" then
+        elseif line.own ~= "kept" and (job.by_hand or not since(job, job.digest)) then
             handOver(job, line.theirs, line.own == "held")
         end
     end
@@ -450,7 +478,7 @@ local function finished(job)
     end
     if job.dead and not job.status and connected() and connected_at
             and time.now() - connected_at < RETRY_FOR then
-        UIManager:scheduleIn(RETRY, function() sync({ pull = job.pull }) end)
+        UIManager:scheduleIn(RETRY, function() sync({ pull = job.pull, turned = job.turned }) end)
     end
     if NetworkMgr.automaticSyncDone then -- in 2-wifi-off-after-sync.lua
         NetworkMgr:automaticSyncDone()
@@ -505,6 +533,9 @@ end
 pump = function()
     while not running and #jobs > 0 do
         local job = table.remove(jobs, 1)
+        -- Its book was closed: still sends, and Wi-Fi may be on for it.
+        if job.pull and not job.by_hand and not alive(job.pull) then job.pull = nil end
+        job.began = time.now()
         if not (job.pull or job.push) or alive(job.pull or job.push) then
             local pid, fd
             if not connected() then -- lost since
@@ -526,10 +557,8 @@ pump = function()
             else
                 finished(job)
             end
-        elseif job.by_hand then
-            if job.message then UIManager:close(job.message) end
-        else
-            finished(job) -- the book was closed, but Wi-Fi may be on for it
+        elseif job.message then
+            UIManager:close(job.message)
         end
     end
 end
@@ -617,17 +646,18 @@ userpatch.registerPatchPluginFunc("kosync", function(KOSync)
         -- Now, not once connected: a page turned while connecting doesn't make an old place
         -- newer than the server's.
         keepPlace(self)
+        local turned = self.last_page_turn_timestamp
         if connected() then
-            sync({ pull = self })
+            sync({ pull = self, turned = turned })
         elseif ensure_networking and mayConnect() then
-            NetworkMgr:beforeWifiAction(function() sync({ pull = self }) end)
+            NetworkMgr:beforeWifiAction(function() sync({ pull = self, turned = turned }) end)
         elseif ensure_networking and not Device:hasSeamlessWifiToggle() then
             -- A phone's Wi-Fi can take a while to come back after a wake.
             for _, seconds in ipairs({ 4, 12 }) do
                 UIManager:scheduleIn(seconds, function()
                     if self == current and connected()
                             and UIManager:getElapsedTimeSinceBoot() - self.pull_timestamp > DEBOUNCE then
-                        sync({ pull = self })
+                        sync({ pull = self, turned = turned })
                     end
                 end)
             end
@@ -674,14 +704,17 @@ userpatch.registerPatchPluginFunc("kosync", function(KOSync)
 
     -- Moving to the server's place settles it: there is nothing of ours left to send.
     local syncToProgress = KOSync.syncToProgress
-    KOSync.syncToProgress = function(self, ...)
-        syncToProgress(self, ...)
+    KOSync.syncToProgress = function(self, progress, ...)
+        syncToProgress(self, progress, ...)
         local digest, now = self:getDocumentDigest(), here(self)
         if not digest then return end
         self.offline_sync_opened = nil
         saveBook(self)
+        answered[digest] = time.now()
         unqueue(function(item) return item.document == digest end)
-        setHere(digest, now.progress, now.percentage)
+        local theirs = self.offline_sync_theirs
+        setHere(digest, now.progress, now.percentage,
+            theirs and theirs.progress == tostring(progress) and theirs.timestamp or nil)
     end
 
     local onReaderReady = KOSync.onReaderReady

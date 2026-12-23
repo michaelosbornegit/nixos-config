@@ -48,6 +48,8 @@ class Server:
                 if self.path.startswith("/reading-sources"):
                     return self.reply(200, server.sources) if server.sources else self.reply(404, {})
                 server.log.append(("get", digest))
+                if server.mode == "slow":
+                    time.sleep(2)
                 self.reply(200, server.places.get(digest, {}))
 
             def do_PUT(self):
@@ -83,7 +85,7 @@ class Server:
                     time.sleep(12)
                 elif server.mode == "login":
                     self.reply(401, {"message": "Unauthorized"})
-                return server.mode != "ok" and not server.mode.startswith("killed")
+                return server.mode not in ("ok", "slow", "killed before", "killed after")
 
             def redirect(self):
                 self.send_response(302)
@@ -995,6 +997,26 @@ def reading_on_while_asked(r):
     r('T.event("Close")')  # as when powering off
     time.sleep(2.5)
     same((r.server.percent(one), r.queue()), (60, [65]))
+
+
+@scenario()
+def reading_on_before_the_answer(r):
+    one = synced(r)
+    r.elsewhere(one, 60)
+    r.go(20)
+    r.server.log.clear()
+    r.server.mode = "slow"
+    r.wake()
+    r.until(lambda: r.server.log, "asking")
+    r.go(65)
+    r.sleep()  # queued before the server has answered for 20
+    same(r.queue(), [65])
+    time.sleep(6)
+    same((r.server.puts(), r.server.percent(one), r.queue()), ([], 60, [65]))
+    r.wake()
+    r.until(r.question, "asked")
+    r("return T.press(false)")
+    r.until(lambda: r.server.percent(one) == 65 and not r.queue(), "answered")
 
 
 @scenario()

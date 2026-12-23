@@ -151,7 +151,8 @@ local function markTried(matches, tried)
     for _, item in ipairs(items) do
         if matches(item) and item.tried ~= tried then
             item.tried, changed = tried, true
-            if not tried then item.reached_at = nil end
+            -- Held: not later than another device's, whenever it is sent. Answered: as usual.
+            if tried ~= "refused" then item.reached_at = tried and 0 or nil end
         end
     end
     if changed then Queue:save(items) end
@@ -410,7 +411,10 @@ local function hear(job, line)
             unqueue(matches)
             setHere(item.document, item.progress, item.percentage)
         else
-            markTried(matches, line.own == "held" and "held" or "refused")
+            -- Held is the whole book: pages may have been turned since this job began.
+            local held = line.own == "held"
+            markTried(held and function(other) return other.document == item.document end or matches,
+                held and "held" or "refused")
         end
         if job.push and item.document == job.digest then job.sent = line.own == "sent" end
     elseif line.theirs and alive(job.pull) and not Device.screen_saver_mode then

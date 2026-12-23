@@ -56,6 +56,8 @@ def cases(size):
         {"name": "no-times", "here": 29, "new": 31, "details": details("new", 31.4, {**OLD, "at": None}, HERE, {**NEW, "at": None, "sentAt": None})},
         {"name": "moved-on", "here": 29, "new": 31, "details": details("here", 40, HERE)},
         {"name": "timeout", "here": 29, "new": 31, "press": "OK", "turn": True, "reply": "hang"},
+        {"name": "slow", "here": 29, "new": 31, "slow": [1.7, 3], "details": details("new", 31.4, NEW, HERE, OLD)},
+        {"name": "again", "here": 29, "new": 31, "again": True, "details": details("new", 31.4, NEW, HERE, OLD)},
         {"name": "missing", "here": 29, "new": 24, "reply": "404"},
         {"name": "garbage", "here": 29, "new": 31, "reply": "garbage"},
         {"name": "wrong-shape", "here": 29, "new": 31, "details": {"current": None, "sources": [1]}},
@@ -70,9 +72,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         answer = json.loads((self.server.home / "answer.json").read_text())
         if self.path.startswith("/syncs/progress/"):
+            time.sleep(answer.get("slow", [0])[0])
             return self.reply(200, answer["progress"])
         self.server.asked.append((answer["name"], self.path, self.headers["x-auth-user"], self.headers["x-auth-key"]))
         reply = answer.get("reply")
+        time.sleep(answer.get("slow", [0, 0])[1])
         if reply == "hang":
             time.sleep(WAIT + 2)
         elif reply == "404":
@@ -113,7 +117,7 @@ def play(size):
         server.home, server.asked = home, []
         threading.Thread(target=server.serve_forever, daemon=True).start()
         (home / "settings.reader.lua").write_text(
-            f'return {{ ["device_id"] = "{DEVICE_IDS[size]}", ["quickstart_shown_version"] = 999999999999, ["color_rendering"] = false }}'
+            f'return {{ ["device_id"] = "{DEVICE_IDS[size]}", ["quickstart_shown_version"] = 999999999999, ["color_rendering"] = false, ["twelve_hour_clock"] = true }}'
         )
         (home / "settings/kosync.lua").write_text(
             'return { ["settings"] = { ["username"] = "reader", ["userkey"] = "made-up", ["auto_sync"] = false,'
@@ -193,11 +197,20 @@ class Kindle(unittest.TestCase):
 
     def test_never_waits_long_or_blocks(self):
         for name, result in self.results.items():
+            if name == "slow":
+                continue
             self.assertLess(result["blocked"], 0.7, name)
             self.assertTrue(result["pulled"], name)
             if result["shown"]:
                 self.assertLess(result["after"], WAIT + 1.5 if name == "timeout" else 1.5, name)
         self.assertGreater(self.results["timeout"]["after"], WAIT - 0.5)
+
+    def test_a_slow_pull_leaves_the_details_their_time(self):
+        self.assertIn(f"From: {self.new}, today", self.text("slow"))
+
+    def test_a_newer_popup_replaces_the_older_one(self):
+        self.assertTrue(self.results["again"]["shown"])
+        self.assertFalse(self.results["again"]["first_still_open"])
 
     def test_by_hand(self):
         for name, percent in (("by-hand", 31), ("by-hand-missing", 24)):
@@ -213,7 +226,7 @@ class Kindle(unittest.TestCase):
 
     def test_asks_only_for_a_popup_and_without_the_login(self):
         self.assertEqual({a[0] for a in self.asked}, {c["name"] for c in cases(self.size)} - {"same"})
-        self.assertEqual(len(self.asked), len(cases(self.size)) - 1)
+        self.assertEqual(len(self.asked), len(cases(self.size)))  # not for "same", twice for "again"
         for _, path, user, key in self.asked:
             self.assertRegex(path, r"^/reading-sources\?document=[0-9a-f]{32}$")
             self.assertEqual((user, key), (None, None))

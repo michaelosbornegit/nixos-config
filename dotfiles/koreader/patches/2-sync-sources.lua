@@ -43,6 +43,7 @@ local function num(v) return type(v) == "number" and v == v and math.abs(v) < 1e
 local NBSP = "\u{00A0}" -- a time and its percentage stay on one line
 
 local function clock(at)
+    if G_reader_settings:nilOrFalse("twelve_hour_clock") then return os.date("%H:%M", at) end
     return (os.date("%I:%M" .. NBSP .. "%p", at):gsub("^0", ""))
 end
 
@@ -181,7 +182,7 @@ local function ask(kosync, digest, done)
         end, true)
         if not pid then logger.warn("sync-sources:", fd) end
     end
-    local deadline = UIManager:getElapsedTimeSinceBoot() + time.s(TIMEOUT)
+    local deadline
 
     local function finish()
         if not pid then return "" end
@@ -198,6 +199,9 @@ local function ask(kosync, digest, done)
         return body
     end
     local function look()
+        -- Not before the first look: UIManager's clock stands still during a task, and kosync's
+        -- requests may have taken seconds of this one.
+        deadline = deadline or UIManager:getElapsedTimeSinceBoot() + time.s(TIMEOUT - STEP)
         if pid and ffiUtil.getNonBlockingReadSize(fd) == 0 and not ffiUtil.isSubProcessDone(pid)
                 and UIManager:getElapsedTimeSinceBoot() < deadline then
             UIManager:scheduleIn(STEP, look)
@@ -220,6 +224,12 @@ local cancel_pending -- calls off the popup that is waiting for its details
 local function cancelPending()
     if cancel_pending then cancel_pending() end
     cancel_pending = nil
+end
+
+local shown -- the last popup, which may still be open
+local function closeShown()
+    if shown and UIManager:isWidgetShown(shown) then UIManager:close(shown) end
+    shown = nil
 end
 
 local function changeText(widget, text, details)
@@ -251,6 +261,8 @@ local function showWithDetails(kosync, digest, widget, new, old, moved)
             end
         end)
         if not ok then logger.warn("sync-sources:", err) end
+        closeShown() -- else OK on the older one, underneath, would move to an outdated place
+        shown = widget
         UIManager:show(widget)
     end
     cancel_pending = ask(kosync, digest, show)
@@ -310,6 +322,7 @@ userpatch.registerPatchPluginFunc("kosync", function(KOSync)
     local onCloseWidget = KOSync.onCloseWidget
     KOSync.onCloseWidget = function(self, ...)
         cancelPending()
+        closeShown()
         return onCloseWidget(self, ...)
     end
 end)

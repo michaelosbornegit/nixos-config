@@ -51,7 +51,7 @@ local function run(ui, index)
     ui.rolling:onGotoXPointer(xpointer(case.here))
     kosync.last_page_turn_timestamp = case.newer and os.time() + 1000 or 0
     write("answer.json", {
-        name = case.name, reply = case.reply, details = case.details,
+        name = case.name, reply = case.reply, details = case.details, slow = case.slow,
         progress = { percentage = case.new / 100, progress = xpointer(case.new), device = "Example Bridge",
             device_id = "bridge", timestamp = os.time() },
     })
@@ -78,6 +78,21 @@ local function run(ui, index)
         end
         result.shown, result.after, result.text = true, seconds(start), widget.text
         result.question = widget.ok_callback ~= nil
+        if case.again and not result.first then -- a second pull while the first popup is open
+            result.first = widget
+            kosync.pull_timestamp = 0
+            kosync:getProgress(false, false)
+            UIManager:scheduleIn(0.05, look)
+            return
+        elseif case.again then
+            if widget == result.first then
+                assert(seconds(start) < 8, "no second popup")
+                UIManager:scheduleIn(0.05, look)
+                return
+            end
+            result.first_still_open = UIManager:isWidgetShown(result.first)
+            result.first = nil
+        end
         UIManager:forceRePaint()
         Device.screen:shot(home .. "/" .. case.name .. ".png")
         if result.question then

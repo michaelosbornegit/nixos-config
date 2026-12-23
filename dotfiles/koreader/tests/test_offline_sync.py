@@ -1086,6 +1086,25 @@ def lying_open(r):
     same((r.server.percent(one), r.queue()), (20, [60]))
 
 
+@scenario(settings='["copt_view_mode"] = 1,')
+def lying_open_in_the_continuous_view(r):
+    r.network(True)
+    r.start("one")
+    one = r.digest()
+    same(r("return T.reader().view.view_mode"), "scroll")
+    r.go(10)
+    r.sleep()
+    r.until(lambda: r.server.percent(one) and not r.queue(), "synced")
+    r.go(60)
+    there = r.at()  # not to the percent in this view
+    time.sleep(1.2)
+    r.elsewhere(one, 20)
+    time.sleep(1.2)
+    r.sleep()
+    time.sleep(2.5)
+    same((r.server.percent(one), r.queue()), (20, [there]))
+
+
 @scenario()
 def reading_on_after_pushing_by_hand(r):
     one = synced(r)

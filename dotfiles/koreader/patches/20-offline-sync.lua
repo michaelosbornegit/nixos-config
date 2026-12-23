@@ -198,6 +198,7 @@ local function keepPlace(kosync, always)
     -- With a place in the queue, coming back to the last synced one is news too.
     local known = place(digest).here
     if not always and not last and known and samePlace(known, now) then return end
+    local turned = math.max(kosync.last_page_turn_timestamp, kosync.offline_sync_scrolled or 0)
     local item = {
         document = digest,
         metadata = kosync:getMetadata(),
@@ -206,7 +207,7 @@ local function keepPlace(kosync, always)
         device = kosync.settings.kosync_hostname or Device.model,
         device_id = kosync.device_id,
         -- Not queued_at: the book may have lain open for a while.
-        reached_at = kosync.last_page_turn_timestamp > 0 and kosync.last_page_turn_timestamp or nil,
+        reached_at = turned > 0 and turned or nil,
         -- Never counts as later than another device's place. When it was reached is
         -- unknown, or it follows one that is held: reading on isn't an answer.
         unsettled = (kosync.offline_sync_recovered == tostring(now.progress) or last and last.unsettled) and true or nil,
@@ -436,8 +437,8 @@ local function hear(job, line)
             return false
         end
         if line.own == "sent" then
-            unqueue(matches)
             setHere(item.document, item.progress, item.percentage)
+            unqueue(matches) -- last: if KOReader is ended in between, it is only sent again
         elseif line.own == "kept" then
             markTried(matches, "refused")
         elseif not since(job, item.document) then
@@ -717,9 +718,17 @@ userpatch.registerPatchPluginFunc("kosync", function(KOSync)
             theirs and theirs.progress == tostring(progress) and theirs.timestamp or nil)
     end
 
+    -- In the continuous view there are no page turns, and kosync notes only those.
+    KOSync.onPosUpdate = function(self, pos)
+        if self == current and pos ~= self.offline_sync_pos then
+            self.offline_sync_pos, self.offline_sync_scrolled = pos, os.time()
+        end
+    end
+
     local onReaderReady = KOSync.onReaderReady
     KOSync.onReaderReady = function(self, ...)
         current = self
+        self.offline_sync_pos = self.ui.rolling and self.ui.rolling.current_pos
         local digest, now = self:getDocumentDigest(), here(self)
         if digest and now.progress and now.percentage then
             local known = place(digest).here

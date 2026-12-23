@@ -485,10 +485,11 @@ def both_moved_there_further(r):
     r.until(r.question, "asked")
     assert "50%" in r.question(), r.question()
     same((r.at(), r.server.percent(one)), (20, 50))
+    same(r.queue(), [20])
     r("return T.press(false)")
-    r.go(22)
-    r.sleep()
-    r.until(lambda: r.server.percent(one) == 22, "the user chose this one")
+    r.until(lambda: r.server.percent(one) == 20 and not r.queue(), "the user chose this one")
+    r.wake()
+    quiet(r)
 
 
 @scenario()
@@ -527,7 +528,7 @@ def both_moved_here_further(r):
 
 @scenario()
 def closed_book_behind_the_other_device(r):
-    """Nobody to ask: the further place stays on the server, and is offered at the next open."""
+    """Nobody to ask: ours is held, without connecting for it, until the book is opened."""
     one = synced(r)
     r.offline()
     r.wifi(False)
@@ -536,8 +537,17 @@ def closed_book_behind_the_other_device(r):
     r.close()
     time.sleep(1.5)
     r.connect()
-    r.until(lambda: not r.queue(), "settled")
-    same(r.server.percent(one), 50)
+    r.until(lambda: "tried" in (r.home / "settings/kosync_queue.lua").read_text(), "held")
+    same((r.server.percent(one), r.queue()), (50, [20]))
+    r.offline()
+    r.wifi(False)
+    r.open("two")
+    time.sleep(1.5)
+    r("T.radio(false) T.log = {} require('ui/network/manager'):_abortWifiConnection() T.log = {}")
+    r.close()
+    time.sleep(2)
+    same(r.radio(), [])
+    r.wifi(True)
     r.open("one")
     r.until(r.question, "asked")
     assert "50%" in r.question()
@@ -578,6 +588,156 @@ def a_page_turned_while_connecting(r):
     r.until(r.question, "asked")
     assert "30%" in r.question()
     same(r.server.puts(), [])
+
+
+@scenario()
+def an_unanswered_question_protects_their_place(r):
+    one = synced(r)
+    r.elsewhere(one, 60)
+    r.wake()
+    r.until(r.question, "asked")
+    r.go(12)
+    r("T.clear()")  # gone without an answer
+    r.sleep()
+    time.sleep(2.5)
+    r.close()
+    time.sleep(2.5)
+    same((r.server.percent(one), r.queue()), (60, [12]))
+    r.open("one")
+    r.until(r.question, "asked again")
+
+
+@scenario()
+def their_later_place_isnt_overwritten_by_a_further_one(r):
+    one = synced(r)
+    r.offline()
+    r.wifi(False)
+    r.go(60)
+    r.sleep()
+    time.sleep(1.2)
+    r.elsewhere(one, 20)  # later, going back
+    r.wake()
+    r.connect()
+    r("T.settle()")
+    r.until(r.question, "asked")
+    same((r.server.percent(one), r.queue(), r.at()), (20, [60], 60))
+
+
+@scenario()
+def asks_whatever_kosync_is_set_to_for_older_places(r):
+    """kosync's default is to ignore a place that is older than the last page turn."""
+    kosync = r.home / "settings/kosync.lua"
+    kosync.write_text(kosync.read_text().replace('["sync_backward"] = 1', '["sync_backward"] = 3'))
+    one = synced(r)
+    r.offline()
+    r.wifi(False)
+    r.elsewhere(one, 60)
+    time.sleep(1.2)
+    r.go(50)
+    r("T.settle()")
+    r.connect()
+    r.until(r.question, "asked")
+    same((r.server.percent(one), r.queue()), (60, [50]))
+
+
+@scenario()
+def the_latest_of_several_days_decides(r):
+    one = synced(r)
+    r.offline()
+    r.wifi(False)
+    r.go(60)
+    r.sleep()
+    path = r.home / "settings/kosync_queue.lua"
+    text = path.read_text()
+    stamp = text.split('"queued_at"] = ')[1].split(",")[0]
+    path.write_text(text.replace(stamp, str(int(stamp) - DAY)))
+    r.wake()
+    r.elsewhere(one, 50)
+    r.go(30)
+    r.server.log.clear()
+    r("T.settle()")
+    r.connect()
+    r.until(r.question, "asked")
+    same((r.server.puts(), r.queue()), ([], [30, 60]))
+
+
+@scenario()
+def back_from_the_endnotes(r):
+    one = synced(r, 40)
+    r.offline()
+    r.wifi(False)
+    r.go(98)
+    r.sleep()
+    r.wake()
+    r.go(40)
+    r.close()
+    time.sleep(1.5)
+    same(r.queue(), [40])
+    r.connect()
+    r.until(lambda: not r.queue(), "sent")
+    same(r.server.percent(one), 40)
+
+
+@scenario()
+def by_hand_during_an_automatic_sync(r):
+    one = synced(r)
+    r.elsewhere(one, 60)
+    r.go(50)
+    r('T.settle() T.event("Resume")')
+    r("T.reader().kosync:getProgress(true, false) T.reader().kosync:onKOSyncPushProgress()")
+    r.until(lambda: any("Your place was sent" in t for t in r.windows()), "sent")
+    same((r.server.percent(one), r.queue()), (50, []))
+
+
+@scenario()
+def offline_mode_leaves_the_users_connection_alone(r):
+    r.network(True)
+    r.start("one")
+    r.until(lambda: r.server.log, "synced")
+    r.offline()
+    r.wifi(False)
+    r('T.log = {} require("ui/network/manager"):enableWifi(nil, true)')  # still looking for a network
+    r.offline()
+    r.offline()
+    same(r.radio(), ["radio on"])
+    r.network(True)
+    r.until(lambda: r("return require('ui/network/manager').pending_connection") is False, "connected")
+    r.offline()
+    time.sleep(1.5)
+    r.wifi(False)
+    r.wake()
+    r.until(lambda: r.radio()[-1] == "radio on" and len(r.radio()) == 2, "KOReader connects by itself")
+    r.offline()
+    same(r.radio()[-1], "radio off")
+
+
+@scenario()
+def closed_before_the_connection_is_up(r):
+    """The Wi-Fi patch still hears of it."""
+    r.start("one")
+    r("""local nm = require("ui/network/manager")
+    nm.automaticSyncDone = function() table.insert(T.log, "done") end""")
+    r.until(lambda: "radio on" in r.radio(), "connecting")
+    r.close()
+    r.network(True)
+    r.until(lambda: "done" in r.radio(), "told")
+
+
+@scenario()
+def dns_comes_after_the_address(r):
+    one = synced(r)
+    r.wifi(False)
+    url = r.server.url
+    r('T.reader().kosync.settings.custom_server = "http://127.0.0.1:1/"')
+    r.go(26)
+    r.network(True)
+    r.close()
+    time.sleep(4)
+    same(r.queue(), [26])
+    r(f"""for _, p in ipairs(require("pluginloader").enabled_plugins) do
+        if p.name == "kosync" then p.settings.custom_server = "{url}" end
+    end""")
+    r.until(lambda: r.server.percent(one) == 26 and not r.queue(), "tried again")
 
 
 @scenario()

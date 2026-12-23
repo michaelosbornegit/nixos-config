@@ -167,6 +167,9 @@ function NetworkMgr:automaticSyncDone() -- luacheck: ignore self
     start()
 end
 
+-- Whether KOReader turned the radio on without being asked. Also for 20-offline-sync.lua.
+function NetworkMgr:turnedOnByItself() return ours end -- luacheck: ignore self
+
 -- Who turned the radio on
 local requestToTurnOnWifi = NetworkMgr.requestToTurnOnWifi
 NetworkMgr.requestToTurnOnWifi = function(self, wifi_cb, interactive)

@@ -76,7 +76,7 @@ function T.press(ok)
         local widget = UIManager._window_stack[i].widget
         if widget.ok_callback then
             UIManager:close(widget)
-            if ok then widget.ok_callback() end
+            if ok then widget.ok_callback() else widget.cancel_callback() end
             return true
         end
     end

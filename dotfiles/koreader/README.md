@@ -81,8 +81,9 @@ With or without Offline mode:
 - Sleeping without a network keeps the place too, not just closing the book.
 - What was read here goes first, so the popup doesn't offer the older place on the server. A
   book that was only opened sends nothing.
-- If both devices moved, the further place wins on the server. If that is the other device's,
-  the popup offers it here; Cancel keeps yours, which is then sent as you read on.
+- If both devices moved, this one's place is sent only if it is both further and later.
+  Otherwise it is held, and the popup asks here: OK moves to the other device's place,
+  Cancel keeps yours and sends it. Nothing is overwritten until you answer.
 - A place the server refuses doesn't hold up the others. It is tried again at each sync, for
   four weeks.
 - The phone never opens the Wi-Fi settings for an automatic sync. Android doesn't tell

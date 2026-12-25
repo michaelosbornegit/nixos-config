@@ -29,11 +29,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1775168198,
-        "narHash": "sha256-s+TUpgfN7wKYN7n9Suxe5djTgr19MnrOver+FRwdwSk=",
+        "lastModified": 1797355726,
+        "narHash": "sha256-CjvHSxFjyz4d0gRocXmLwMkGuYrnJAd/5IywWl+gXVo=",
         "owner": "michaelosbornegit",
         "repo": "beammp-nixos-flake",
-        "rev": "a79371aee0e2fb7b27b120cb5d3fd7b507447233",
+        "rev": "80245ce2e7b5b5b9a86edd716d888edeb776ff2f",
         "type": "github"
       },
       "original": {
@@ -166,11 +166,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796790674,
-        "narHash": "sha256-QaGnMLLsQ5OAAZmbvCPVN3gzJbgQKctlXnc/ObujPvY=",
+        "lastModified": 1797947730,
+        "narHash": "sha256-k43TF/UcOVGea9bDjoanhevvhwjc2xe+JACCdN8cMys=",
         "owner": "nix-community",
         "repo": "home-manager",
-        "rev": "24e60be4c1e46ad242ef55631be1eabcb5f4065e",
+        "rev": "2bceff1495c3d01fd16f646361c7916b4c1a577c",
         "type": "github"
       },
       "original": {
@@ -183,11 +183,11 @@
     "homebrew-cask": {
       "flake": false,
       "locked": {
-        "lastModified": 1796912785,
-        "narHash": "sha256-Kq5dPJjNPpB3QP6EzdEPEzd+NoyczO+mqDAJs1RC/To=",
+        "lastModified": 1797959972,
+        "narHash": "sha256-AnrSVx7CN86sN04+9Jx/a0ODfOg5qUBIkfMW+Jp8lR0=",
         "owner": "homebrew",
         "repo": "homebrew-cask",
-        "rev": "e6a29b4edd2e536030a4af102d8d722644a6b186",
+        "rev": "8b831eced57ef5c6a914fa65985f4b4051317a70",
         "type": "github"
       },
       "original": {
@@ -199,11 +199,11 @@
     "homebrew-core": {
       "flake": false,
       "locked": {
-        "lastModified": 1796913263,
-        "narHash": "sha256-t0Ks33p7IE5zwmerZnOA4btaNlHIj2xL9Pbuz6S3bJY=",
+        "lastModified": 1797960806,
+        "narHash": "sha256-198qZIWtO1diI63B9bi6AYRnm4fWdp9WE991SV9ck4U=",
         "owner": "homebrew",
         "repo": "homebrew-core",
-        "rev": "d142f50f91656bd960233f755c03be79cea154d0",
+        "rev": "21084155a3a3c418e5e91d7ca04c7a76ba90a8a2",
         "type": "github"
       },
       "original": {
@@ -219,11 +219,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796864769,
-        "narHash": "sha256-XcOK2DSuA0mAGNEpVyW9cffzc0SqEN7YtWn+FU0zV3A=",
+        "lastModified": 1797826184,
+        "narHash": "sha256-F3Q/AtsAfCZYh64tM68Z9QYr+jjX+nSj7g2GjlFd0eo=",
         "owner": "LnL7",
         "repo": "nix-darwin",
-        "rev": "6aeca6d08f214472307be8f701f398307e2d0567",
+        "rev": "b5cf18e386c429d26c9e53d47b03da68cf2121a0",
         "type": "github"
       },
       "original": {
@@ -270,11 +270,11 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1796541329,
-        "narHash": "sha256-MUOpxIfAgUwK21CCfOOVW5fUuVQZp0NF0aIqd5iCPYA=",
+        "lastModified": 1797460341,
+        "narHash": "sha256-NxW4dvb9hbBje56jymYsBWiG0ychvcbDJknuLDnO7zE=",
         "owner": "nixos",
         "repo": "nixpkgs",
-        "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
+        "rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
         "type": "github"
       },
       "original": {
@@ -350,11 +350,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796436265,
-        "narHash": "sha256-FvrkC+tXHYwaAMUzBfKDwbQIvxBHfwhRmUEOt8Tr8gc=",
+        "lastModified": 1796704025,
+        "narHash": "sha256-aE8NIdGrZ/b9c6htSyYU7kl9tEXyLayCduCYMewX1Yw=",
         "owner": "Mic92",
         "repo": "sops-nix",
-        "rev": "c60841d57ffe90c58b845298e873b63cca15afdd",
+        "rev": "031cadb3ecf121a36c6808fd920bc7475e4215e7",
         "type": "github"
       },
       "original": {
@@ -385,11 +385,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796851576,
-        "narHash": "sha256-89+vZ4ua17kf5cUSB9UG1ddHVbWkmqpjFL5j6FmBwOA=",
+        "lastModified": 1797961932,
+        "narHash": "sha256-FjE5L4tX0GBLeyjf6EgWoBZzoVE0ETN+L6Q6rFx63O8=",
         "ref": "main",
-        "rev": "ff7b4d1f17d47d94e3f21708e7ed992837be0ea3",
-        "revCount": 223,
+        "rev": "147a515e30a2123a31c408e1838938cd3ede3fa2",
+        "revCount": 247,
         "type": "git",
         "url": "https://github.com/wxr-station/tam"
       },

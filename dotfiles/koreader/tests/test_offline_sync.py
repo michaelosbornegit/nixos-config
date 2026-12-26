@@ -261,7 +261,7 @@ class Reader:
         return self("return T.windows()") or []
 
     def question(self):
-        return next((t for t in self.windows() if "Move " in t or "Sync to" in t), None)
+        return self("return T.question()")
 
     def elsewhere(self, digest, percent):
         """The other device reads the open book to `percent`."""
@@ -528,7 +528,7 @@ def a_refused_place_blocks_nothing(r):
 
 @scenario()
 def both_moved_there_further(r):
-    """The other device is further: its place is offered, not overwritten; Cancel keeps ours."""
+    """The other device is further: its place is offered, not overwritten; Go back keeps ours."""
     one = synced(r)
     r.offline()
     r.wifi(False)
@@ -541,9 +541,10 @@ def both_moved_there_further(r):
     r("T.settle()")
     r.until(r.question, "asked")
     assert "50%" in r.question(), r.question()
-    same((r.at(), r.server.percent(one)), (20, 50))
+    same((r.at(), r.server.percent(one)), (50, 50))
     same(r.queue(), [20])
     r("return T.press(false)")
+    same(r.at(), 20)
     r.until(lambda: r.server.percent(one) == 20 and not r.queue(), "the user chose this one")
     r.wake()
     quiet(r)
@@ -626,7 +627,8 @@ def an_unread_book_sends_nothing(r):
     time.sleep(2)
     r.quit()
     r.start("one")
-    r.until(r.question, "asked again")
+    quiet(r)  # turned down: it doesn't move there again
+    same(r.at(), 40)
     r.quit()
     same((r.server.puts(), r.server.percent(one)), ([], 30))
 
@@ -653,8 +655,9 @@ def an_unanswered_question_protects_their_place(r):
     r.elsewhere(one, 60)
     r.wake()
     r.until(r.question, "asked")
+    r("T.clear()")  # gone without an answer: back
+    r.until(lambda: r.at() == 10, "back")
     r.go(12)
-    r("T.clear()")  # gone without an answer
     r.sleep()
     time.sleep(2.5)
     r.close()
@@ -677,7 +680,7 @@ def their_later_place_isnt_overwritten_by_a_further_one(r):
     r.connect()
     r("T.settle()")
     r.until(r.question, "asked")
-    same((r.server.percent(one), r.queue(), r.at()), (20, [60], 60))
+    same((r.server.percent(one), r.queue(), r.at()), (20, [60], 20))
 
 
 @scenario()
@@ -694,12 +697,13 @@ def asks_whatever_kosync_is_set_to_for_older_places(r):
     r("T.settle()")
     r.connect()
     r.until(r.question, "asked")
-    same((r.server.percent(one), r.queue()), (60, [50]))
+    assert "?" in r.question()  # so it doesn't move before the answer
+    same((r.server.percent(one), r.queue(), r.at()), (60, [50], 50))
 
 
 def always_asks(forward):
     def run(r):
-        """Both moved: a question, also if kosync moves by itself or never."""
+        """Both moved: a question, also if kosync moves by itself. If it never moves, before moving."""
         kosync = r.home / "settings/kosync.lua"
         kosync.write_text(kosync.read_text().replace('["sync_forward"] = 1', f'["sync_forward"] = {forward}'))
         one = synced(r)
@@ -713,7 +717,8 @@ def always_asks(forward):
         r("T.settle()")
         r.connect()
         r.until(r.question, "asked")
-        same((r.at(), r.queue(), r("return T.reader().kosync.settings.sync_forward")), (60, [60], forward))
+        same((r.at(), r.queue(), r("return T.reader().kosync.settings.sync_forward")), (60 if forward == 3 else 20, [60], forward))
+        same("?" in r.question(), forward == 3)
         r("T.tap()")  # beside it: no answer
         time.sleep(1.5)
         assert r.question()
@@ -864,7 +869,12 @@ def by_hand(r):
     r.go(12)
     r("T.reader().kosync:onKOSyncPullProgress()")
     r.until(lambda: r.at() == 50, "moves at once")
-    same((r.question(), r.server.percent(one)), (None, 50))
+    r.until(r.question, "the sheet")
+    same((r.server.percent(one), r.queue()), (50, [12]))  # 12 isn't lost yet
+    r("T.tap()")
+    assert r.question()
+    r("return T.press(true)")
+    same((r.at(), r.queue()), (50, []))
     r.go(5)
     r("T.clear() T.reader().kosync:onKOSyncPushProgress()")
     r.until(lambda: r.server.percent(one) == 5, "sent, though it is behind")
@@ -966,7 +976,7 @@ def killed_with_a_place_held(r):
         same((r.server.percent(one), r.queue()), (60, [20]))
         r.start("one")
         r.until(r.question, "asked again")
-        same(r.at(), 20)
+        same(r.at(), 60)
     r.wifi(False)
     r("return T.press(false)")
     r.kill()
@@ -974,8 +984,9 @@ def killed_with_a_place_held(r):
     r.network(True)
     (r.home / "radio").touch()
     r.start("one")
-    r.until(lambda: r.server.percent(one) == 20 and not r.queue(), "Cancel holds after the kill")
+    r.until(lambda: r.server.percent(one) == 20 and not r.queue(), "Go back holds after the kill")
     quiet(r)
+    same(r.at(), 20)
 
 
 @scenario("phone")
@@ -1007,10 +1018,10 @@ def reading_on_while_asked(r):
     r.go(65)
     r.sleep()
     time.sleep(2.5)
-    same((r.server.percent(one), r.queue()), (60, [65]))
+    same((r.server.percent(one), r.queue()), (60, [20]))  # the place from before
     r('T.event("Close")')  # as when powering off
     time.sleep(2.5)
-    same((r.server.percent(one), r.queue()), (60, [65]))
+    same((r.server.percent(one), r.queue()), (60, [20]))
 
 
 @scenario()
@@ -1044,10 +1055,10 @@ def a_server_without_timestamps(r):
     r.go(55)
     r('T.settle() T.reader().kosync:getProgress(true, false) T.go(61)')
     r.until(r.question, "asked")
-    same((r.server.percent(one), r.at()), (60, 61))
-    r.sleep()  # further now, but not an answer
-    time.sleep(2.5)
-    same((r.server.percent(one), r.queue()), (60, [61]))
+    same((r.server.percent(one), r.at()), (60, 60))
+    r("return T.press(false)")
+    same(r.at(), 61)
+    r.until(lambda: r.server.percent(one) == 61 and not r.queue(), "ours")
 
 
 @scenario()
@@ -1089,7 +1100,7 @@ def read_on_after_listening(r):
 
 def turned_down_listening(sources):
     def run(r):
-        """Cancel settles it, though BookBridge's place has a new time at the next request."""
+        """Go back settles it, though BookBridge's place has a new time at the next request."""
         one = synced_phone(r)
         r.go(20)
         time.sleep(1.2)
@@ -1258,7 +1269,7 @@ def a_page_turned_while_connecting_with_nothing_queued(r):
 
 
 @scenario("phone")
-def killed_after_ok(r):
+def killed_after_keep(r):
     """KOReader hasn't saved the book by itself yet: it must not open at the old place and send that."""
     one = held_phone(r)
     r.server.log.clear()
@@ -1275,13 +1286,12 @@ def killed_after_ok(r):
 
 @scenario("phone")
 def killed_and_the_book_is_older(r):
-    """Its file couldn't be saved, say: the place that OK took over isn't overwritten unasked."""
+    """Its file couldn't be saved, say: the place that was kept isn't overwritten unasked."""
     one = held_phone(r)
     r("T.reader().saveSettings = function() end return T.press(true)")
     r.kill()
     r.start("one")
     r.until(r.question, "asked")
-    assert r.at() < 60
     r.sleep()
     time.sleep(2)
     same(r.server.percent(one), 60)
@@ -1349,6 +1359,156 @@ def held_phone(r):
     return one
 
 
+def nothing_held(r):
+    """Synced, then the other device read on; the sheet is open."""
+    one = synced(r)
+    r.elsewhere(one, 60)
+    r.server.log.clear()
+    r.wake()
+    r.until(r.question, "asked")
+    same((r.at(), r.queue()), (60, []))
+    return one
+
+
+@scenario()
+def kept(r):
+    one = nothing_held(r)
+    r("T.tap()")  # beside it is Keep, as nothing is held
+    same((r.question(), r.at()), (None, 60))
+    r.sleep()
+    r.wake()
+    quiet(r)
+    same((r.server.puts(), r.at()), ([], 60))
+    r.go(62)
+    r.sleep()
+    r.until(lambda: r.server.percent(one) == 62 and not r.queue(), "reading on from there is sent")
+
+
+@scenario()
+def gone_back(r):
+    """Nothing was read here, so nothing is sent; and it doesn't move there again and again."""
+    one = nothing_held(r)
+    r("return T.press(false)")
+    same(r.at(), 10)
+    for _ in range(2):
+        r.sleep()
+        r.wake()
+        quiet(r)
+    same((r.server.puts(), r.server.percent(one), r.at()), ([], 60, 10))
+    r.server.places[one]["timestamp"] += 5
+    r.wake()
+    r.until(r.question, "there again, later")
+    r("return T.press(false)")
+    r.go(12)
+    r.sleep()
+    r.until(lambda: r.server.percent(one) == 12 and not r.queue(), "reading on here is sent")
+
+
+@scenario()
+def asleep_with_the_sheet_open(r):
+    """Neither sleep nor a sync in between answers it."""
+    one = nothing_held(r)
+    r.sleep()
+    time.sleep(1)
+    r.wake()
+    time.sleep(2.5)
+    assert r.question()
+    same((r.server.puts(), r.server.percent(one), r.queue()), ([], 60, []))
+    r("return T.press(false)")
+    same(r.at(), 10)
+
+
+def closed_with_the_sheet_open(held, how):
+    def run(r):
+        """No answer: the book opens where it was before the move, and the move is offered again."""
+        one = synced(r)
+        if held:
+            r.go(20)
+        r.elsewhere(one, 60)
+        r.server.log.clear()
+        r.wake()
+        r.until(r.question, "asked")
+        place = 20 if held else 10
+        if how == "closed":
+            r.close()
+            time.sleep(2)
+            same(r.question(), None)
+            r.wifi(False)
+            r.open("one")
+        else:
+            r.quit() if how == "quit" else r.kill()
+            r.network(False)
+            r.start("one")
+        time.sleep(1.5)
+        same((r.at(), r.queue(), r.server.puts(), r.server.percent(one)), (place, [20] if held else [], [], 60))
+        r.sleep()
+        same(r.queue(), [20] if held else [])
+        r.wifi(True)
+        r.wake()
+        r.until(r.question, "offered again")
+        same(r.at(), 60)
+        r("return T.press(false)")
+        same(r.at(), place)
+
+    run.__name__ = f"{how}_with_the_sheet_open" + ("_and_a_place_held" if held else "")
+    return run
+
+
+for _how in ("closed", "quit", "killed"):
+    scenario()(closed_with_the_sheet_open(False, _how))
+    scenario()(closed_with_the_sheet_open(True, _how))
+
+
+@scenario()
+def moved_on_while_the_sheet_is_open(r):
+    """A newer place replaces the sheet; back is still where it all began."""
+    one = synced(r)
+    r.go(20)
+    r.elsewhere(one, 60)
+    r.wake()
+    r.until(r.question, "asked")
+    time.sleep(1.2)
+    r.elsewhere(one, 70)
+    r.wake()
+    r.until(lambda: "70%" in (r.question() or ""), "the newer one")
+    same((r.at(), r.server.percent(one), r.queue()), (70, 70, [20]))
+    r("return T.press(false)")
+    same(r.at(), 20)
+    r.until(lambda: r.server.percent(one) == 20 and not r.queue(), "ours counts")
+
+
+@scenario()
+def never_means_never(r):
+    """Nothing held: no move, no sheet."""
+    kosync = r.home / "settings/kosync.lua"
+    kosync.write_text(kosync.read_text().replace('["sync_forward"] = 1', '["sync_forward"] = 3'))
+    one = synced(r)
+    time.sleep(1.2)
+    r.elsewhere(one, 60)  # later, so a newer place
+    r.wake()
+    quiet(r)
+    same(r.at(), 10)
+
+
+@scenario()
+def by_hand_and_back(r):
+    """Our place wasn't sent yet: it isn't sent while the sheet is open, but on Go back."""
+    one = synced(r)
+    r.elsewhere(one, 30)
+    time.sleep(1.2)
+    r.go(50)  # further and later: a sync by itself would send it
+    r("T.reader().kosync:onKOSyncPullProgress()")
+    r.until(r.question, "the sheet")
+    same((r.at(), r.queue()), (30, [50]))
+    r.server.log.clear()
+    r.wake()
+    time.sleep(2.5)
+    same((r.server.puts(), r.server.percent(one)), ([], 30))
+    r("return T.press(false)")
+    same(r.at(), 50)
+    r.until(lambda: r.server.percent(one) == 50 and not r.queue(), "sent")
+
+
 # Behind Cloudflare Access, with the patch that adds its headers.
 
 
@@ -1392,7 +1552,7 @@ def access_held(ok):
         r.offline()
         r.until(r.question, "asked")
         text = r.question()
-        assert "Move to 60%?" in text and "From: KOReader on phone, " in text and "at 20%" in text, text
+        assert "60%" in text and text.startswith("KOReader on phone moved you "), text
         same((r.server.percent(one), r.queue()), (60, [20]))
         r(f"return T.press({str(ok).lower()})")
         r.until(lambda: not r.queue(), "settled")
@@ -1409,7 +1569,7 @@ scenario(access=True)(access_held(False))
 
 def access_expired(denial):
     def run(r):
-        """Refused by Access: kept and never taken for sent, also a Cancel. Then a new key."""
+        """Refused by Access: kept and never taken for sent, also a Go back. Then a new key."""
         one = synced(r)
         r.server.denial = denial
         r.go(20)

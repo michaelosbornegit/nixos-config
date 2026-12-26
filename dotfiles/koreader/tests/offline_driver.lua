@@ -81,16 +81,23 @@ function T.windows()
     end
     return texts
 end
-function T.press(ok)
+-- The sheet about the place, if it is open; T.press(true) is Keep, or Go to.
+function T.sheet()
     for i = #UIManager._window_stack, 1, -1 do
         local widget = UIManager._window_stack[i].widget
-        if widget.ok_callback then
-            UIManager:close(widget)
-            if ok then widget.ok_callback() else widget.cancel_callback() end
-            return true
-        end
+        if widget.move and widget.keep_button then return widget end
     end
-    return false
+end
+-- What it says, where to, and "?" if the book hasn't moved yet.
+function T.question()
+    local sheet = T.sheet()
+    if not sheet then return nil end
+    return ("%s\n%.0f%%%s"):format(sheet.text, sheet.move.to.percentage * 100, sheet.move.ask_first and "?" or "")
+end
+function T.press(ok)
+    local sheet = T.sheet()
+    if sheet then (ok and sheet.keep_button or sheet.back_button).callback() end
+    return sheet ~= nil
 end
 -- A tap in the corner of the screen, beside whatever is open.
 function T.tap()

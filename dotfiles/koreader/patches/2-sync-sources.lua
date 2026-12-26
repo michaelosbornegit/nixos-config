@@ -69,7 +69,7 @@ local MAX_NAME = 48      -- characters of a device's name
 local function str(v) return type(v) == "string" and v ~= "" and v or nil end
 local function num(v) return type(v) == "number" and v == v and math.abs(v) < 1e11 and v or nil end
 
-local NBSP = "\u{00A0}" -- a time and its percentage stay on one line
+local NBSP = "\u{00A0}" -- keeps what belongs together on one line
 
 local function clock(at)
     if G_reader_settings:nilOrFalse("twelve_hour_clock") then return os.date("%H:%M", at) end
@@ -120,7 +120,8 @@ local function name(source)
     return text
 end
 
-local function pages(n) return n == 1 and "1 page" or n .. " pages" end
+-- Like "38 pages back", on one line.
+local function pages(n, way) return n .. NBSP .. (n == 1 and "page" or "pages") .. NBSP .. way end
 
 -- What the sheet says: { headline, note, also }. `answer` is the server's, or nil.
 local function describe(move, answer, now)
@@ -155,12 +156,12 @@ local function describe(move, answer, now)
     end
     local who = from and not (device_id and from.deviceId == device_id) and name(from) or nil
     local forward = move.to.page > move.from.page
-    local far = pages(math.abs(move.to.page - move.from.page))
+    local far = math.abs(move.to.page - move.from.page)
     local headline
     if move.ask_first then
-        headline = (who or "Your place") .. " is " .. far .. (forward and " ahead" or " back")
+        headline = (who or "Your place") .. " is " .. pages(far, forward and "ahead" or "back")
     else
-        headline = (who and who .. " moved you " or "Your place moved ") .. far .. (forward and " forward" or " back")
+        headline = (who and who .. " moved you " or "Your place moved ") .. pages(far, forward and "forward" or "back")
     end
     return { headline = headline, note = note, also = also }
 end
@@ -421,11 +422,14 @@ end
 
 -- Where the open book is.
 local function spot(kosync)
-    local ui = kosync.ui
+    local ui, progress, percentage = kosync.ui, kosync:getLastProgress(), kosync:getLastPercent()
     local page = ui:getCurrentPage()
+    if ui.paging then -- with several pages in view that is the last one, and progress the first
+        page, percentage = progress, progress / ui.document:getPageCount()
+    end
     return {
-        progress = kosync:getLastProgress(),
-        percentage = kosync:getLastPercent(),
+        progress = progress,
+        percentage = percentage,
         page = page,
         chapter = chapterAt(ui, page),
         location = ui.paging and ui.paging:getBookLocation(), -- the part of the page, too
@@ -444,7 +448,7 @@ end
 local function goBack(move)
     local kosync, from = move.kosync, move.from
     if from.location then kosync.ui:handleEvent(Event:new("RestoreBookLocation", from.location)) end
-    if not from.location or kosync.ui:getCurrentPage() ~= from.page then rawSync(kosync, from.progress) end
+    if not from.location or kosync:getLastProgress() ~= from.progress then rawSync(kosync, from.progress) end
     kosync.last_page_turn_timestamp = move.turned -- that wasn't reading
 end
 

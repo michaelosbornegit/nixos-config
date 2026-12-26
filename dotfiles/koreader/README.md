@@ -84,6 +84,9 @@ With or without Offline mode:
 - If both devices moved, this one's place is sent only if it is both further and later.
   Otherwise it is held, and the popup asks here: OK moves to the other device's place,
   Cancel keeps yours and sends it. Nothing is overwritten until you answer.
+- BookBridge gives its own place (from listening, say) a new time at every request. For such
+  a place `/reading-sources` says when it really changed. Without its answer you are asked
+  about each new place once.
 - A place the server refuses doesn't hold up the others. It is tried again at each sync, for
   four weeks.
 - The phone never opens the Wi-Fi settings for an automatic sync. Android doesn't tell

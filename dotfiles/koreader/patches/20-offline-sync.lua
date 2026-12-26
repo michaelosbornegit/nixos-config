@@ -18,6 +18,10 @@
 --     held in the queue until you answer the popup here. OK drops it, Cancel sends it
 --   * the popup, or moving at once after a pull by hand, is still kosync's own. It is
 --     given the server's place only if ours is held or there was nothing to send
+--   * BookBridge, a server that also syncs audiobooks, gives its own place a new time at
+--     every request. So for such a place /reading-sources (see 2-sync-sources.lua) is asked
+--     when it really changed, and whether it was ours. Without an answer the time is unknown:
+--     a place that isn't known here is asked about, once
 --   * an item the server refuses (a 400, say) stays, but doesn't hold up the others. Like
 --     all items it expires after four weeks. No answer, a sign-in page or a refused login
 --     ends the attempt, and everything stays
@@ -47,6 +51,9 @@ local SAME = 0.00015        -- kosync rounds places to 0.0001
 local RETRY = 3             -- seconds between tries just after connecting: DNS can come later
 local RETRY_FOR = time.s(12)
 local MAX_BOOKS = 500       -- remembered in PLACES
+local SOURCES_TIMEOUT = 4   -- seconds, for /reading-sources
+-- What BookBridge calls itself where a reading device goes.
+local BRIDGE = { ["abs-kosync-bridge"] = true, ["abs-sync-bot"] = true }
 local PLACES = DataStorage:getSettingsDir() .. "/kosync_places.lua"
 
 local current -- the kosync of the open book
@@ -230,6 +237,33 @@ local function verdict(answer)
     return "refused"
 end
 
+-- When the server's place changed and which device it is from: { changedAt, source }, or nil.
+-- Through ssl.https like kosync's own requests, so a patch that adds headers covers it too.
+local function origin(job, digest, percentage)
+    local server = job.settings.custom_server
+    if type(server) ~= "string" or not server:match("^https?://") then return end
+    local socketutil = require("socketutil")
+    local url = server:gsub("/+$", "") .. "/reading-sources?document=" .. require("socket.url").escape(digest)
+    local chunks = {}
+    socketutil:set_timeout(SOURCES_TIMEOUT, SOURCES_TIMEOUT)
+    local called, ok, code = pcall((url:match("^https:") and require("ssl.https") or require("socket.http")).request, {
+        url = url,
+        headers = { ["accept"] = "application/json" },
+        sink = socketutil.table_sink(chunks),
+    })
+    socketutil:reset_timeout()
+    if not called or not ok or code ~= 200 then return end
+    local decoded, answer = pcall(json.decode, table.concat(chunks))
+    local current = decoded and type(answer) == "table" and answer.current
+    -- Its percentage is rounded to 0.1. Another one is another place: it has moved since.
+    if type(current) ~= "table" or type(current.percent) ~= "number"
+            or math.abs(current.percent - percentage * 100) > 0.11 then return end
+    return {
+        changedAt = type(current.changedAt) == "number" and current.changedAt or nil,
+        source = type(current.source) == "string" and current.source or nil,
+    }
+end
+
 local function talk(job, emit)
     local client = require("KOSyncClient"):new{
         custom_url = job.settings.custom_server,
@@ -266,13 +300,23 @@ local function talk(job, emit)
         if theirs.percentage then
             theirs.progress = type(got.body.progress) ~= "table" and tostring(got.body.progress) or nil
         end
+        local undated -- the bridge's, and it can't be told when it got there
+        if theirs.percentage and (BRIDGE[theirs.device_id] or BRIDGE[theirs.device]) then
+            local from = origin(job, book.digest, theirs.percentage) or {}
+            theirs.timestamp = from.changedAt
+            undated = not from.changedAt
+            -- Ours, given back: kosync then doesn't offer it either.
+            if from.source == "read:" .. tostring(job.device_id) then
+                theirs.device, theirs.device_id = Device.model, job.device_id
+            end
+        end
         local function near(ours)
             return ours and (math.abs(ours.percentage - theirs.percentage) < SAME
                 or tostring(ours.progress) == theirs.progress)
         end
         -- The same visit to that place, not a later return to it.
         local function sameTime(ours)
-            return ours.timestamp and theirs.timestamp and math.abs(ours.timestamp - theirs.timestamp) < 1
+            return ours.timestamp and theirs.timestamp and theirs.timestamp - ours.timestamp < 1
         end
         -- Only our latest place counts, and only that is sent: an older one could replace
         -- theirs if the connection ends in between.
@@ -280,7 +324,7 @@ local function talk(job, emit)
         local item = entry and entry.item
         local held = false
         if item and not book.force and theirs.percentage and theirs.device_id ~= job.device_id and not near(item) then
-            local newer = theirs.timestamp and theirs.timestamp > (item.reached_at or item.queued_at or 0)
+            local newer = undated or theirs.timestamp and theirs.timestamp > (item.reached_at or item.queued_at or 0)
             local further = theirs.percentage > item.percentage
             local turned_down = near(book.seen)
                 and (sameTime(book.seen) or not (book.seen.timestamp and theirs.timestamp))

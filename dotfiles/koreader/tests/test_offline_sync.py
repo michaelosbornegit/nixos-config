@@ -25,6 +25,7 @@ KOREADER = os.environ.get("KOREADER")
 ACCESS_PATCH = os.environ.get("ACCESS_PATCH")
 KEY = {"CF-Access-Client-Id": "made-up-id", "CF-Access-Client-Secret": "made-up-secret"}
 DAY = 86400
+BRIDGE = "abs-kosync-bridge"  # what BookBridge calls itself where a device goes
 
 
 class Server:
@@ -50,7 +51,10 @@ class Server:
                 server.log.append(("get", digest))
                 if server.mode == "slow":
                     time.sleep(2)
-                self.reply(200, server.places.get(digest, {}))
+                place = server.places.get(digest, {})
+                if place.get("device_id") == BRIDGE:  # it writes its own place again before it answers
+                    place["timestamp"] = int(time.time())
+                self.reply(200, place)
 
             def do_PUT(self):
                 body = json.loads(self.rfile.read(int(self.headers["content-length"])))
@@ -263,6 +267,16 @@ class Reader:
         """The other device reads the open book to `percent`."""
         page = f"math.floor(T.reader().document:getPageCount() * {percent} / 100 + 0.5)"
         self.server.put(digest, percent / 100, self(f"return T.reader().document:getPageXPointer({page})"))
+
+    def listened(self, digest, percent, sources=True):
+        """BookBridge carries listening in another app to `percent` of the open book."""
+        self.elsewhere(digest, percent)
+        self.server.places[digest].update(device=BRIDGE, device_id=BRIDGE)
+        if sources:
+            self.source(percent, "listen:player")
+
+    def source(self, percent, source):
+        self.server.sources = {"current": {"percent": percent, "source": source, "changedAt": int(time.time())}, "sources": []}
 
     def radio(self):
         return self("return T.log") or []
@@ -1056,6 +1070,83 @@ def turned_down_once_isnt_for_ever(r):
     same((r.server.percent(one), r.queue()), (60, [23]))
 
 
+@scenario("phone")
+def read_on_after_listening(r):
+    """BookBridge gives its place a new time at every request. That isn't listening again."""
+    one = synced_phone(r)
+    r.listened(one, 60)
+    r.wake()
+    r.until(r.question, "asked")
+    r("return T.press(true)")
+    same(r.at(), 60)
+    time.sleep(1.2)
+    r.go(64)
+    time.sleep(1.2)
+    r.sleep()
+    r.until(lambda: r.server.percent(one) == 64 and not r.queue(), "sent without a question")
+    quiet(r)
+
+
+def turned_down_listening(sources):
+    def run(r):
+        """Cancel settles it, though BookBridge's place has a new time at the next request."""
+        one = synced_phone(r)
+        r.go(20)
+        time.sleep(1.2)
+        r.listened(one, 60, sources)
+        r.wake()
+        r.until(r.question, "asked")
+        same((r.server.percent(one), r.queue()), (60, [20]))
+        time.sleep(1.2)
+        r("return T.press(false)")
+        r.until(lambda: r.server.percent(one) == 20 and not r.queue(), "ours counts")
+        quiet(r)
+
+    run.__name__ = "turned_down_listening" + ("" if sources else "_without_sources")
+    return run
+
+
+scenario("phone")(turned_down_listening(True))
+scenario("phone")(turned_down_listening(False))
+
+
+@scenario("phone")
+def listened_since(r):
+    """Later than ours, and behind it: asked, also when the server can't say how late."""
+    one = synced_phone(r)
+    for sources, there in ((True, 30), (False, 25)):
+        r.wifi(False)
+        r.go(60)
+        r.sleep()
+        time.sleep(1.2)
+        r.listened(one, there, sources)
+        if not sources:
+            r.server.sources = None
+        r.wifi(True)
+        r.wake()
+        r.until(r.question, "asked")
+        same((r.server.percent(one), r.queue()), (there, [60]))
+        r("return T.press(true)")
+        same(r.at(), there)
+
+
+@scenario("phone")
+def our_own_place_from_the_bridge(r):
+    """BookBridge can put our place a little elsewhere and call it its own: no question."""
+    one = synced_phone(r, 40)
+    r.elsewhere(one, 41)
+    r.server.places[one].update(device=BRIDGE, device_id=BRIDGE)
+    r.source(41, "read:this")
+    r.wake()
+    quiet(r)
+    time.sleep(1.2)
+    r.go(45)
+    time.sleep(1.2)
+    r.sleep()
+    r.until(lambda: r.server.percent(one) == 45 and not r.queue(), "sent")
+    quiet(r)
+
+
 @scenario()
 def back_to_the_last_synced_place(r):
     """The other device returns, later, to where both were."""
@@ -1364,14 +1455,14 @@ def access_without_a_key(r):
     same((r.server.log, r.server.places, r.queue()), ([], {}, [20]))
 
 
-def synced_phone(r):
+def synced_phone(r, percent=10):
     r.network(True)
     (r.home / "radio").touch()
     r.start("one")
     digest = r.digest()
-    r.go(10)
+    r.go(percent)
     r.sleep()
-    r.until(lambda: r.server.percent(digest) == 10 and not r.queue(), "synced")
+    r.until(lambda: r.server.percent(digest) == percent and not r.queue(), "synced")
     return digest
 
 

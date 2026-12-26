@@ -1,6 +1,8 @@
--- Shows where the new place came from in the popup in which kosync asks whether to sync,
--- and in the message after a pull by hand. Installed by `koreader-settings install`; edit
--- it in the repo (dotfiles/koreader), not here.
+-- Progress sync that moves first and asks after. When kosync wants to ask whether to go to
+-- another device's place, and after a pull by hand, the book goes there at once, and a sheet
+-- at the bottom shows which device moved it, how far and where to: "Keep" stays, "Go back"
+-- returns to the exact place from before. Installed by `koreader-settings install`; edit it
+-- in the repo (dotfiles/koreader), not here.
 --
 -- kosync names only the device that sent the place last, and a server that syncs other
 -- apps too can put its own name there. So ask the server (kosync's custom_server):
@@ -8,31 +10,58 @@
 --   { "current": { "percent": 31.4, "source": <id in sources, or null> },
 --     "sources": [ { "id", "app", "device", "deviceId", "at": <epoch s, or null>, "percent" } ] }
 --
--- kosync still decides whether to ask, and Cancel and OK are its own. This patch holds back
--- the finished popup while a subprocess asks the server, for TIMEOUT seconds at most, and
--- changes only its text. Reading goes on meanwhile. Without an answer the popup keeps
--- kosync's text, plus a line that says so.
+-- kosync still decides whether to move: "Never" doesn't, "Silently" moves with kosync's own
+-- message. The sheet waits for the server, for TIMEOUT seconds at most, while a subprocess
+-- asks it. Reading goes on meanwhile, and a page turned isn't an answer. Without details the
+-- sheet comes all the same, and says so.
+--
+-- 20-offline-sync.lua hooks in with these methods of kosync:
+--   moveBegins(move)       before the book moves. May set move.held: the place from before
+--                          still has to be sent, so a tap beside the sheet doesn't answer
+--   moveEnds(move, answer) "keep", "back" or nil: no answer, then the book is back too, or
+--                          (move.closing) it is being closed
+--   move_ask_first, move_turned  set while kosync handles a place: to ask, and move only on
+--                          a yes; and when the last page was really turned
 
+local Blitbuffer = require("ffi/blitbuffer")
+local BottomContainer = require("ui/widget/container/bottomcontainer")
+local Button = require("ui/widget/button")
+local ConfirmBox = require("ui/widget/confirmbox")
+local DataStorage = require("datastorage")
 local Device = require("device")
+local Event = require("ui/event")
+local FocusManager = require("ui/widget/focusmanager")
 local Font = require("ui/font")
+local FrameContainer = require("ui/widget/container/framecontainer")
+local Geom = require("ui/geometry")
+local GestureRange = require("ui/gesturerange")
+local HorizontalGroup = require("ui/widget/horizontalgroup")
+local HorizontalSpan = require("ui/widget/horizontalspan")
+local ImageWidget = require("ui/widget/imagewidget")
+local InfoMessage = require("ui/widget/infomessage")
+local OverlapGroup = require("ui/widget/overlapgroup")
+local Size = require("ui/size")
 local TextBoxWidget = require("ui/widget/textboxwidget")
+local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
+local VerticalGroup = require("ui/widget/verticalgroup")
+local VerticalSpan = require("ui/widget/verticalspan")
 local ffi = require("ffi")
 local ffiUtil = require("ffi/util")
 local logger = require("logger")
 local time = require("ui/time")
 local userpatch = require("userpatch")
+local util = require("util")
+local _ = require("gettext")
 local C = ffi.C
+local Screen = Device.screen
 
 local TIMEOUT = 4        -- seconds to wait for the server, all in all
 local STEP = 0.2         -- seconds between looks at the subprocess
 local MAX_BYTES = 32768  -- fits in the pipe, so the subprocess never waits for us
-local MAX_OTHERS = 4     -- other places listed
 local TOLERANCE = 3      -- points between kosync's percentage and the server's for one place
-local FONT_SIZE = 20     -- of the details (KOReader's popups use 24), so most lines fit
-local MESSAGE_TIME = 10  -- seconds the message after a pull by hand stays
-
-local UNAVAILABLE = "Details of where it came from aren't available."
+local APART = 0.5        -- points from which another device is at a different place
+local MAX_NAME = 48      -- characters of a device's name
 
 -- Text --------------------------------------------------------------------------------
 
@@ -52,12 +81,18 @@ local function when(at, now)
     -- Days between the two dates; noon, so that a clock change doesn't matter.
     local function noon(d) return os.time({ year = d.year, month = d.month, day = d.day, hour = 12 }) end
     local days = math.floor((noon(today) - noon(date)) / 86400 + 0.5)
-    if days == 0 then return "today " .. clock(at) end
-    if days == 1 then return (date.hour >= 18 and "last night " or "yesterday ") .. clock(at) end
-    if days > 1 and days < 7 then return os.date("%A ", at) .. clock(at) end
-    local day = os.date("%b ", at) .. date.day
-    if date.year ~= today.year then return day .. ", " .. date.year end
-    return day .. ", " .. clock(at)
+    local day
+    if days == 0 then
+        day = "today"
+    elseif days == 1 then
+        day = "yesterday"
+    elseif days > 1 and days < 7 then
+        day = os.date("%A", at)
+    else
+        day = os.date("%b ", at) .. date.day
+        if date.year ~= today.year then day = day .. ", " .. date.year end
+    end
+    return day .. " at " .. clock(at)
 end
 
 -- Two percentages, with decimals only if they would look the same without.
@@ -69,7 +104,7 @@ local function percents(a, b)
     return ("%.2f%%"):format(a), ("%.2f%%"):format(b)
 end
 
-local function name(source, device_id)
+local function name(source)
     local app, device = str(source.app), str(source.device)
     if device == "Phone" and app then device = "phone" end
     local text
@@ -80,71 +115,227 @@ local function name(source, device_id)
     else
         text = app or device or "Unknown app"
     end
-    if device_id and source.deviceId == device_id then text = text .. " (this device)" end
+    local chars = util.splitToChars(text)
+    if #chars > MAX_NAME then text = table.concat(chars, "", 1, MAX_NAME - 1) .. "…" end
     return text
 end
 
--- The lines about the sources, or nil if the answer makes no sense.
-local function describe(answer, new, device_id, now)
-    if type(answer) ~= "table" or type(answer.current) ~= "table" or type(answer.sources) ~= "table" then
-        return nil
-    end
-    local sources = {}
-    for _, source in ipairs(answer.sources) do
-        if type(source) == "table" then table.insert(sources, source) end
-    end
-    table.sort(sources, function(a, b) return (num(a.at) or 0) > (num(b.at) or 0) end)
+local function pages(n) return n == 1 and "1 page" or n .. " pages" end
 
-    -- The server's place may have moved on since kosync asked. Then its source isn't the
-    -- source of the place on offer.
-    local id, percent = answer.current.source, num(answer.current.percent)
-    if not (type(id) == "string" or type(id) == "number") or not percent or math.abs(percent - new) > TOLERANCE then
-        id = nil
+-- What the sheet says: { headline, note, also }. `answer` is the server's, or nil.
+local function describe(move, answer, now)
+    local device_id, new = move.kosync.device_id, move.theirs.percentage * 100
+    local from, also
+    local note = "Couldn't load which device moved it."
+    if type(answer) == "table" and type(answer.current) == "table" and type(answer.sources) == "table" then
+        note = "The server doesn't know which device moved it."
+        -- The server's place may have moved on since kosync asked. Then its source isn't the
+        -- source of this one.
+        local id, percent = answer.current.source, num(answer.current.percent)
+        if not (type(id) == "string" or type(id) == "number") or not percent or math.abs(percent - new) > TOLERANCE then
+            id = nil
+        end
+        local function apart(percentage, place) return math.abs(percentage - place.percentage * 100) >= APART end
+        for _, source in ipairs(answer.sources) do
+            if type(source) ~= "table" then
+                source = {}
+            elseif id and not from and source.id == id then
+                from = source
+            elseif num(source.percent) and not (device_id and source.deviceId == device_id)
+                    and apart(source.percent, move.from) and apart(source.percent, move.to)
+                    and (not also or (num(source.at) or 0) > (num(also.at) or 0)) then
+                also = source -- the latest one that is somewhere else
+            end
+        end
     end
-    local from, others = nil, {}
-    for _, source in ipairs(sources) do
-        if id and not from and source.id == id then from = source else table.insert(others, source) end
+    if from then note = num(from.at) and when(from.at, now):gsub("^%l", string.upper) or nil end
+    if also then
+        also = ("Also: %s,%s%.0f%%"):format(name(also), NBSP, also.percent)
+            .. (num(also.at) and ", " .. when(also.at, now) or "")
     end
-
-    local function at(source)
-        return num(source.at) and when(source.at, now) or "time unknown"
-    end
-    local lines = {}
-    if from then
-        table.insert(lines, "From: " .. name(from, device_id) .. ", " .. at(from))
+    local who = from and not (device_id and from.deviceId == device_id) and name(from) or nil
+    local forward = move.to.page > move.from.page
+    local far = pages(math.abs(move.to.page - move.from.page))
+    local headline
+    if move.ask_first then
+        headline = (who or "Your place") .. " is " .. far .. (forward and " ahead" or " back")
     else
-        table.insert(lines, "Where it came from is unknown.")
+        headline = (who and who .. " moved you " or "Your place moved ") .. far .. (forward and " forward" or " back")
     end
-    if #others > 0 then table.insert(lines, "") end
-    for i, source in ipairs(others) do
-        if i > MAX_OTHERS then break end
-        local line = name(source, device_id) .. ": " .. at(source)
-        if num(source.percent) then line = line .. ("," .. NBSP .. "%.0f%%"):format(source.percent) end
-        table.insert(lines, line)
-    end
-    return table.concat(lines, "\n")
+    return { headline = headline, note = note, also = also }
 end
 
-local function bold(text)
-    return TextBoxWidget.PTF_HEADER .. TextBoxWidget.PTF_BOLD_START .. text .. TextBoxWidget.PTF_BOLD_END
+-- The sheet ---------------------------------------------------------------------------
+
+local function thisDevice()
+    return Device:isAndroid() and "This phone" or Device:isKindle() and "This Kindle" or "This device"
 end
 
-local function question(kosync_text, new, old, details)
-    local to, here = percents(new, old)
-    if details then
-        local move = new < old and "Move BACK to %s?" or "Move to %s?"
-        return bold(move:format(to)) .. "\nYou are at " .. here .. " here.\n\n" .. details
+-- The whole book with the old and the new place. `s` scales sizes. Returns the picture and
+-- where the two markers are.
+local function drawTrack(from, to, width, s)
+    local inset = s(5)
+    local function X(place) return inset + math.max(0, math.min(1, place.percentage)) * (width - 2 * inset) end
+    local a, b = X(from), X(to)
+    local left, right = math.min(a, b), math.max(a, b)
+    local has_arrow = right - left >= s(24) -- between markers that touch it would be a blot
+    local top, bar = has_arrow and s(48) or s(14), s(12)
+    local height, middle = top + bar + s(12), top + bar / 2
+    local function rect(x, y, w, h, radius, color)
+        return ('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="%.1f" fill="%s"/>'):format(x, y, w, h, radius, color)
     end
-    local place = new < old and "This moves you BACK: you are at %s here." or "You are at %s here."
-    return kosync_text .. "\n\n" .. place:format(here) .. "\n" .. UNAVAILABLE
+    local svg = {
+        ('<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d">'):format(width, height, width, height),
+        rect(0, 0, width, height, 0, "#fff"),
+        rect(0, top, width, bar, bar / 2, "#ddd"),
+        rect(0, top, math.max(left, bar), bar, bar / 2, "#aaa"),
+        rect(left, top, right - left, bar, 0, "#555"),
+        rect(a - s(3), middle - s(11), s(5), s(22), s(2), "#777"),
+        rect(b - s(4), middle - s(15), s(8), s(30), s(4), "#000"),
+    }
+    if has_arrow then
+        local way = b > a and 1 or -1
+        local lift = math.min((right - left) / 4, s(16))
+        local start, tip, peak = top - s(10), top - s(14), s(2)
+        table.insert(svg, ('<path d="M%.1f %.1f C%.1f %.1f %.1f %.1f %.1f %.1f M%.1f %.1f L%.1f %.1f L%.1f %.1f" fill="none" stroke="#000" stroke-width="%.1f" stroke-linecap="round" stroke-linejoin="round"/>'):format(
+            a, start, a + way * lift, peak, b - way * lift, peak, b, tip,
+            b - way * s(9), tip - s(5), b, tip, b + way * s(3), tip - s(10), s(3)))
+    end
+    table.insert(svg, "</svg>")
+    local path = DataStorage:getDataDir() .. "/move-sheet.svg"
+    local file = assert(io.open(path, "w"))
+    file:write(table.concat(svg))
+    file:close()
+    local image = ImageWidget:new{
+        file = path, file_do_cache = false, width = width, height = height,
+        original_in_nightmode = false, -- turns dark with the rest
+    }
+    image:getSize() -- reads the file
+    os.remove(path)
+    return image, a, b
 end
 
-local function message(kosync_text, new, old, details)
-    local to, here = percents(new, old)
-    local moved = (new < old and "Moved BACK to %s." or "Moved to %s."):format(to)
-    local from = "\nYou were at " .. here .. ".\n\n"
-    if details then return bold(moved) .. from .. details end
-    return kosync_text .. "\n\n" .. moved .. from .. UNAVAILABLE
+-- move, words (see describe), answer("keep" or "back"), gone()
+local Sheet = FocusManager:extend{ modal = true }
+
+function Sheet:init()
+    self.screen_w, self.screen_h = Screen:getWidth(), Screen:getHeight()
+    -- Smaller where it doesn't fit, as on a phone held sideways.
+    for _, scale in ipairs({ 1, 0.85, 0.7, 0.55, 0.45 }) do
+        if self[1] then self[1]:free() end
+        self:build(scale)
+        if self.frame:getSize().h <= self.screen_h * 0.96 then break end
+    end
+    self.dimen = Geom:new{ x = 0, y = 0, w = self.screen_w, h = self.screen_h }
+    self.ges_events = { TapBeside = { GestureRange:new{ ges = "tap", range = self.dimen } } }
+    if Device:hasKeys() then self.key_events.Dismiss = { { Device.input.group.Back } } end
+end
+
+function Sheet:build(scale)
+    local move, words = self.move, self.words
+    local function s(n) return math.max(1, Screen:scaleBySize(n * scale)) end
+    local function face(font, size) return Font:getFace(font, math.max(8, math.floor(size * scale + 0.5))) end
+    local GRAY, BLACK = Blitbuffer.COLOR_GRAY_4, Blitbuffer.COLOR_BLACK
+    local SERIF, SANS = "NotoSerif-Regular.ttf", "cfont"
+    local outer, padding, border = s(10), s(20), Size.border.window
+    local width = self.screen_w - 2 * (outer + padding + border)
+
+    local function line(text, font, size, color, bold)
+        return TextWidget:new{ text = text, face = face(font, size), fgcolor = color, bold = bold, max_width = width }
+    end
+    local function box(text, font, size, color, line_height)
+        return TextBoxWidget:new{ text = text, face = face(font, size), fgcolor = color, width = width, line_height = line_height }
+    end
+    local function gap(n) return VerticalSpan:new{ width = s(n) } end
+
+    local old_percent, new_percent = percents(move.from.percentage * 100, move.to.percentage * 100)
+    local function label(title, percent, place, strong)
+        local color = strong and BLACK or GRAY
+        local where = "Page " .. place.page .. (place.chapter and " · " .. place.chapter or "")
+        local group = VerticalGroup:new{
+            align = "left",
+            line(title, SANS, 15, color, strong),
+            line(percent, SANS, strong and 25 or 21, BLACK, strong),
+            TextWidget:new{ text = where, face = face(SANS, 15), fgcolor = color, max_width = math.floor(width / 2) - s(8) },
+        }
+        return group
+    end
+    local track, a, b = drawTrack(move.from, move.to, width, s)
+    local first = label(move.ask_first and "Here" or thisDevice(), old_percent, move.from)
+    local second = label(move.ask_first and "There" or "Now", new_percent, move.to, true)
+    if b < a then first, second = second, first end
+    local first_w, second_w = first:getSize().w, second:getSize().w
+    local second_x = math.min(math.max(math.max(a, b) - s(4), first_w + s(16)), width - second_w)
+    local first_x = math.max(0, math.min(math.min(a, b) - s(4), second_x - s(16) - first_w))
+    first.overlap_offset, second.overlap_offset = { math.floor(first_x), 0 }, { math.floor(second_x), 0 }
+    local labels = OverlapGroup:new{
+        dimen = Geom:new{ w = width, h = math.max(first:getSize().h, second:getSize().h) },
+        allow_mirroring = false,
+        first, second,
+    }
+
+    local button_w = math.floor((width - s(10)) / 2)
+    local function button(text, answer, dark)
+        local made = Button:new{
+            text = text, width = button_w, radius = s(24), padding_v = s(11), bordersize = s(1.5),
+            text_font_size = math.max(8, math.floor(20 * scale + 0.5)),
+            show_parent = self,
+            callback = function() self.answer(answer) end,
+        }
+        if dark then
+            made.frame.background, made.label_widget.fgcolor = BLACK, Blitbuffer.COLOR_WHITE
+            if made.label_widget.update then
+                made.label_widget.bgcolor = BLACK
+                made.label_widget:update() -- a label on two lines is drawn already
+            end
+        end
+        return made
+    end
+    self.back_button = button(move.ask_first and "Stay at " .. old_percent or "Go back", "back")
+    self.keep_button = button(move.ask_first and "Go to " .. new_percent or "Keep", "keep", true)
+    self.layout = { { self.back_button, self.keep_button } }
+
+    local content = VerticalGroup:new{ align = "left" }
+    local function add(...) for _, widget in ipairs({ ... }) do table.insert(content, widget) end end
+    if move.title then add(line(move.title, SERIF, 17, GRAY), gap(2)) end
+    add(box(words.headline, SERIF, 27, BLACK, 0.15))
+    if words.note then add(gap(4), box(words.note, SANS, 18, GRAY, 0.15)) end
+    add(gap(6), track, gap(4), labels)
+    if words.also then add(gap(12), line(words.also, SANS, 15, GRAY)) end
+    add(gap(18), HorizontalGroup:new{ self.back_button, HorizontalSpan:new{ width = s(10) }, self.keep_button })
+
+    self.frame = FrameContainer:new{
+        background = Blitbuffer.COLOR_WHITE, bordersize = border, radius = s(22), padding = padding, content,
+    }
+    self[1] = BottomContainer:new{ dimen = Geom:new{ w = self.screen_w, h = self.screen_h - outer }, self.frame }
+end
+
+function Sheet:paintTo(...)
+    if Screen:getWidth() ~= self.screen_w or Screen:getHeight() ~= self.screen_h then self:init() end -- turned
+    return FocusManager.paintTo(self, ...)
+end
+
+function Sheet:onShow()
+    UIManager:setDirty(self, function() return "ui", self.frame.dimen end)
+    -- Reading went on until now: don't take a page turn for an answer.
+    Device.input:inhibitInputUntil(true)
+    return true
+end
+
+function Sheet:onCloseWidget()
+    UIManager:setDirty(nil, function() return "ui", self.frame.dimen end)
+    self.gone()
+end
+
+-- Like Voice: leaving the sheet is Keep. Not if a place of ours is waiting for the answer.
+function Sheet:onDismiss()
+    if not self.move.held then self.answer("keep") end
+    return true
+end
+
+function Sheet:onTapBeside(_, ges)
+    if ges.pos:notIntersectWith(self.frame.dimen) then self:onDismiss() end
+    return true
 end
 
 -- Asking the server -------------------------------------------------------------------
@@ -218,91 +409,189 @@ local function ask(kosync, digest, done)
     end
 end
 
--- Holding back the popup --------------------------------------------------------------
+-- Moving ------------------------------------------------------------------------------
 
-local cancel_pending -- calls off the popup that is waiting for its details
-local function cancelPending()
-    if cancel_pending then cancel_pending() end
-    cancel_pending = nil
+local rawSync -- kosync's own syncToProgress, which only goes there
+local moving -- the move that isn't answered yet: its sheet is open, or waits for the server
+
+local function chapterAt(ui, page)
+    local ok, title = pcall(function() return ui.toc:getTocTitleByPage(page) end)
+    return ok and str(title) or nil
 end
 
-local shown -- the last popup, which may still be open
-local function closeShown()
-    if shown and UIManager:isWidgetShown(shown) then UIManager:close(shown) end
-    shown = nil
+-- Where the open book is.
+local function spot(kosync)
+    local ui = kosync.ui
+    local page = ui:getCurrentPage()
+    return {
+        progress = kosync:getLastProgress(),
+        percentage = kosync:getLastPercent(),
+        page = page,
+        chapter = chapterAt(ui, page),
+        location = ui.paging and ui.paging:getBookLocation(), -- the part of the page, too
+    }
 end
 
-local function changeText(widget, text, details)
-    widget.text = text
-    if details then widget.face = Font:getFace("infofont", FONT_SIZE) end
-    -- Reading went on until now: don't take a page turn for an answer.
-    widget.flush_events_on_show = true
-    widget:free()
-    widget:init()
+-- Where kosync's place is, without going there. nil if this book has no such place.
+local function spotOf(kosync, theirs)
+    local ui = kosync.ui
+    local page = ui.paging and tonumber(theirs.progress)
+        or not ui.paging and ui.document:getPageFromXPointer(theirs.progress)
+    if type(page) ~= "number" then return nil end
+    return { progress = theirs.progress, percentage = theirs.percentage, page = page, chapter = chapterAt(ui, page) }
 end
 
-local function showWithDetails(kosync, digest, widget, new, old, moved)
-    cancelPending()
-    closeShown() -- OK on it would move to an outdated place
-    local function show(answer)
-        if Device.screen_saver_mode then -- asleep again: after the wake
-            UIManager:scheduleIn(2, show, answer)
-            cancel_pending = function() UIManager:unschedule(show) end
+local function goBack(move)
+    local kosync, from = move.kosync, move.from
+    if from.location then kosync.ui:handleEvent(Event:new("RestoreBookLocation", from.location)) end
+    if not from.location or kosync.ui:getCurrentPage() ~= from.page then rawSync(kosync, from.progress) end
+    kosync.last_page_turn_timestamp = move.turned -- that wasn't reading
+end
+
+local function closeSheet(move)
+    if move.cancel then move.cancel() end
+    move.cancel = nil
+    local sheet = move.sheet
+    move.sheet = nil
+    if sheet and UIManager:isWidgetShown(sheet) then UIManager:close(sheet) end
+end
+
+-- answer: "keep", "back", or nil if there was none
+local function finish(move, answer, closing)
+    if moving ~= move then return end
+    moving, move.closing = nil, closing
+    closeSheet(move)
+    if move.ask_first then
+        if answer == "keep" then
+            rawSync(move.kosync, move.theirs.progress)
+            move.to = spot(move.kosync)
+        end
+    elseif answer ~= "keep" and not closing then
+        goBack(move)
+    end
+    move.kosync:moveEnds(move, answer)
+end
+
+local function showSheet(move, answer)
+    if move.ask_first then move.from = spot(move.kosync) end -- pages may have been turned
+    -- The way back was found without the sheet, or there is nothing to choose.
+    local at = move.ask_first and move.to or spot(move.kosync)
+    if at.page == move.from.page then return finish(move) end
+    local words = describe(move, answer, os.time())
+    local function done(choice) finish(move, choice) end
+    -- Closed by something else, such as KOReader itself. Later: it may be closing the book.
+    local function gone()
+        UIManager:nextTick(function() finish(move) end)
+    end
+    local ok, sheet = pcall(Sheet.new, Sheet, { move = move, words = words, answer = done, gone = gone })
+    if not ok then
+        logger.warn("sync-sources:", sheet)
+        sheet = ConfirmBox:new{
+            text = words.headline,
+            ok_text = move.ask_first and "Go there" or "Keep", ok_callback = function() done("keep") end,
+            cancel_text = move.ask_first and "Stay" or "Go back", cancel_callback = function() done("back") end,
+            dismissable = false, flush_events_on_show = true,
+        }
+    else
+        sheet.text = table.concat({ words.headline, words.note or "", words.also or "" }, "\n") -- for the tests
+    end
+    move.sheet = sheet
+    UIManager:show(sheet)
+end
+
+-- Goes to the place that kosync got, and lets the sheet follow. With kosync.move_ask_first the
+-- sheet asks before, and the book stays where it is until then.
+local function offer(kosync, digest, theirs, by_hand)
+    local before = moving
+    if before then -- a newer place while the last one isn't answered: back is still back
+        moving = nil
+        closeSheet(before)
+        if before.kosync ~= kosync then before = nil end
+    end
+    local move = {
+        kosync = kosync, digest = digest, by_hand = by_hand,
+        theirs = { progress = theirs.progress, percentage = theirs.percentage, timestamp = theirs.timestamp },
+        title = kosync.ui.doc_props and str(kosync.ui.doc_props.display_title),
+        held = kosync.move_ask_first, ask_first = kosync.move_ask_first,
+    }
+    if move.ask_first then
+        if before and not before.ask_first then -- it had moved: first back to where it was
+            moving = before
+            finish(before)
+        end
+        move.from, move.to = spot(kosync), spotOf(kosync, theirs)
+        if not move.to then return end
+        moving = move
+    else
+        if before and not before.ask_first then
+            for _, key in ipairs({ "from", "held", "turned", "scrolled" }) do move[key] = before[key] end
+        else
+            move.from, move.turned = spot(kosync), kosync.move_turned or kosync.last_page_turn_timestamp
+            kosync:moveBegins(move)
+        end
+        moving = move
+        local ok, err = pcall(rawSync, kosync, theirs.progress)
+        if not ok then logger.warn("sync-sources:", err) end
+        move.to = spot(kosync)
+        if move.to.page == move.from.page then
+            -- The same page, only named otherwise; or a place that this book doesn't have.
+            local near = math.max(0.005, 1.5 / kosync.ui.document:getPageCount())
+            finish(move, math.abs(theirs.percentage - move.from.percentage) <= near and "keep" or nil)
+            if by_hand then
+                UIManager:show(InfoMessage:new{ text = _("The progress has already been synchronized."), timeout = 3 })
+            end
             return
         end
-        cancel_pending = nil
-        -- Pages turned meanwhile may have led to the very place: nothing left to ask.
-        if not moved and kosync:getLastPercent() * 100 == new then return end
-        local ok, err = pcall(function()
-            local details = describe(answer, new, kosync.device_id, os.time())
-            if moved then
-                widget.timeout = MESSAGE_TIME
-                changeText(widget, message(widget.text, new, old, details), details)
-            else
-                changeText(widget, question(widget.text, new, kosync:getLastPercent() * 100, details), details)
-            end
-        end)
-        if not ok then logger.warn("sync-sources:", err) end
-        shown = widget
-        UIManager:show(widget)
     end
-    cancel_pending = ask(kosync, digest, show)
+    local function show(answer)
+        if moving ~= move then return end
+        if Device.screen_saver_mode then -- asleep again: after the wake
+            UIManager:scheduleIn(2, show, answer)
+            move.cancel = function() UIManager:unschedule(show) end
+            return
+        end
+        move.cancel = nil
+        local ok, err = pcall(showSheet, move, answer)
+        if not ok then
+            logger.warn("sync-sources:", err)
+            finish(move)
+        end
+    end
+    move.cancel = ask(kosync, digest, show)
 end
 
--- Runs kosync's own handling of the server's answer and catches the one widget we want: the
--- question, or the message after a pull by hand has moved the place.
+-- Runs kosync's own handling of the server's answer, and takes over where it wants to ask, or
+-- to move after a pull by hand.
 local function handle(kosync, interactive, digest, callback, ok, body)
-    local old = kosync:getLastPercent() * 100
-    local moved, caught = false, nil
+    local caught = false
     local show, syncToProgress = UIManager.show, rawget(kosync, "syncToProgress")
-    kosync.syncToProgress = function(self, ...)
-        self.syncToProgress = syncToProgress
-        local result = self:syncToProgress(...)
-        moved = true
-        return result
-    end
+    if interactive then kosync.syncToProgress = function() caught = true end end
     UIManager.show = function(self, widget, ...)
-        if not caught and type(widget) == "table" and (interactive and moved or not interactive and widget.ok_callback) then
-            caught = widget
+        if interactive and caught then return end -- "Progress has been synchronized."
+        if not interactive and type(widget) == "table" and widget.ok_callback then
+            caught = true
             return
         end
         return show(self, widget, ...)
     end
     local done, err = pcall(callback, ok, body)
     UIManager.show, kosync.syncToProgress = show, syncToProgress
-    if caught then
-        local asked, problem = pcall(showWithDetails, kosync, digest, caught, body.percentage * 100, old, moved)
-        if not asked then
-            logger.warn("sync-sources:", problem)
-            UIManager:show(caught)
-        end
-    end
+    if caught then offer(kosync, digest, body, interactive) end
     if not done then error(err, 0) end
 end
 
 userpatch.registerPatchPluginFunc("kosync", function(KOSync)
     if KOSync.sync_sources_patched then return end
     KOSync.sync_sources_patched = true
+
+    rawSync = KOSync.syncToProgress
+    KOSync.moveBegins = function() end
+    KOSync.moveEnds = function() end
+    KOSync.currentMove = function(self) return moving and moving.kosync == self and moving or nil end
+    KOSync.endMove = function(self, answer)
+        local move = self:currentMove()
+        if move then finish(move, answer) end
+    end
 
     local getProgress = KOSync.getProgress
     KOSync.getProgress = function(self, ensure_networking, interactive, ...)
@@ -322,8 +611,8 @@ userpatch.registerPatchPluginFunc("kosync", function(KOSync)
 
     local onCloseWidget = KOSync.onCloseWidget
     KOSync.onCloseWidget = function(self, ...)
-        cancelPending()
-        closeShown()
+        local move = self:currentMove()
+        if move then finish(move, nil, true) end
         return onCloseWidget(self, ...)
     end
 end)

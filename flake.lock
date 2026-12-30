@@ -385,16 +385,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1796851576,
-        "narHash": "sha256-89+vZ4ua17kf5cUSB9UG1ddHVbWkmqpjFL5j6FmBwOA=",
-        "ref": "main",
-        "rev": "ff7b4d1f17d47d94e3f21708e7ed992837be0ea3",
-        "revCount": 223,
+        "lastModified": 1798649154,
+        "narHash": "sha256-b63HAYxQCd0Mc6UpCQ/65dyVtaDB0RRUGhv6AtmPQ/4=",
+        "ref": "released",
+        "rev": "791affac16c5bd4f2d08702ef9ae948043277b2c",
+        "revCount": 270,
         "type": "git",
         "url": "https://github.com/wxr-station/tam"
       },
       "original": {
-        "ref": "main",
+        "ref": "released",
         "type": "git",
         "url": "https://github.com/wxr-station/tam"
       }

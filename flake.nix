@@ -28,6 +28,8 @@
     };
 
     tam = {
+      # Not main: its version number is a placeholder. Each release, with its real
+      # version, is the tip of released.
       url = "git+https://github.com/wxr-station/tam?ref=released";
       inputs.nixpkgs.follows = "nixpkgs";
     };

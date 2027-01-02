@@ -51,19 +51,32 @@ To change a setting for good: change it in KOReader, `capture`, commit, `install
 - `screensaver_type` is Kindle only: on Android, KOReader has no sleep screen.
 - Size, margins and gamma aren't in `phone.json` yet, so `capture phone` offers them.
 
-## Where the new place came from
+## When another device moved the place
 
-When progress sync asks whether to move, the popup also says which app and device the place
-came from and when, whether it moves you back, and where the other apps and devices are.
-A pull by hand still moves without asking, and its message shows the same.
+Progress sync moves first, then shows a sheet: which app and device moved the place and when,
+how many pages forward or back, and the old and the new place on a bar of the whole book.
+**Keep** stays there, **Go back** returns to the exact place from before. A pull by hand
+shows the same sheet.
 
-![The popups on the Kindle](screenshots/sync-kindle.png)
+![The sheet on the Kindle](screenshots/sync-kindle.png)
 
+- A tap beside the sheet is Keep. If the place from before still has to be sent (see below),
+  only the two buttons answer.
+- A sheet that goes away without an answer, because KOReader ends or the book is closed, isn't
+  an answer: the book is back at the place from before when it opens again, and the move is
+  offered again. Sleep leaves the sheet open. Pages turned before the sheet comes don't
+  answer either, and Go back skips them.
+- After Go back it doesn't move to that same place again, until the other device gets there
+  anew or you pull by hand. If nothing was read here, Go back sends nothing.
+- "Also" names the latest other device that is at yet another place, if there is one.
+- The plugin's settings for syncing to a newer or older state still decide. "Prompt" is the
+  above. "Silently" moves and shows only the plugin's short message. "Never" never moves.
 - The sync server (the plugin's custom server) must answer `/reading-sources`; the patch
-  says how. It is asked only when a popup is due, in the background, for 4 seconds at most.
-  Without an answer the normal popup comes, with a line that says so.
-- "Unknown" means the server can't tell, or its place is more than 3 points from the one on offer.
-- Cancel, OK and the plugin's settings for syncing forward and backward are untouched.
+  says how. It is asked in the background, for 4 seconds at most, and the sheet waits for
+  that. Without an answer the sheet says "Your place moved", and that it couldn't load which
+  device did it.
+- The server can't always tell, or its place is more than 3 points from the one moved to. Then
+  the sheet says so too.
 
 ## Offline mode, and places reached offline
 
@@ -79,14 +92,16 @@ With or without Offline mode:
 - A place is let go only once the sync server has confirmed it. A Wi-Fi sign-in page, a
   server that is down or no network at all lose nothing: it goes with the next sync.
 - Sleeping without a network keeps the place too, not just closing the book.
-- What was read here goes first, so the popup doesn't offer the older place on the server. A
+- What was read here goes first, so the book isn't moved to the older place on the server. A
   book that was only opened sends nothing.
 - If both devices moved, this one's place is sent only if it is both further and later.
-  Otherwise it is held, and the popup asks here: OK moves to the other device's place,
-  Cancel keeps yours and sends it. Nothing is overwritten until you answer.
+  Otherwise it is held, and the sheet comes here, also if the plugin is set to move silently:
+  Keep takes the other device's place, Go back returns to yours and sends it. Nothing is
+  sent, dropped or overwritten until you answer. If the plugin is set to never move to such
+  a place, the sheet asks before moving: "Stay" or "Go to".
 - BookBridge gives its own place (from listening, say) a new time at every request. For such
-  a place `/reading-sources` says when it really changed. Without its answer you are asked
-  about each new place once.
+  a place `/reading-sources` says when it really changed. Without its answer each
+  new place is offered once.
 - A place the server refuses doesn't hold up the others. It is tried again at each sync, for
   four weeks.
 - The phone never opens the Wi-Fi settings for an automatic sync. Android doesn't tell
@@ -114,7 +129,7 @@ nix-shell -p python3 --run 'python3 -m unittest discover -s dotfiles/koreader/te
 ```
 
 `test_sync_sources.py` and `test_offline_sync.py` run KOReader without a window.
-`SCREENSHOTS=<folder>` keeps a picture of every popup of the first; `SCENARIO=<name,name>`
+`SCREENSHOTS=<folder>` keeps a picture of every sheet of the first; `SCENARIO=<name,name>`
 picks scenarios of the second. With `ACCESS_PATCH=<file>`, a user patch that adds Cloudflare Access's
 headers to KOReader's requests, it also runs the scenarios that go over https and through a
 made-up Access (add `openssl` to the `-p` above); without it they are skipped.

@@ -15,9 +15,13 @@
 --   * one subprocess at a time talks to the server, so reading goes on meanwhile. For each
 --     book it first asks for the server's place. If another device has put a new one there,
 --     our latest is sent only when it is both further and later. Otherwise both moved: ours is
---     held in the queue until you answer the popup here. OK drops it, Cancel sends it
---   * the popup, or moving at once after a pull by hand, is still kosync's own. It is
---     given the server's place only if ours is held or there was nothing to send
+--     held in the queue until you answer the sheet here. Keep drops it, Go back sends it
+--   * kosync (and 2-sync-sources.lua, which moves the book and shows the sheet) is given the
+--     server's place only if ours is held or there was nothing to send
+--   * until the answer the move is on trial: the place from before is noted in PLACES, ours
+--     stays in the queue, and nothing is sent for the book. Without an answer it is back at
+--     that place, after a crash or a closed book when it is opened again
+--   * where kosync is set to never move, a held place is asked about before moving
 --   * BookBridge, a server that also syncs audiobooks, gives its own place a new time at
 --     every request. So for such a place /reading-sources (see 2-sync-sources.lua) is asked
 --     when it really changed, and whether it was ours. Without an answer the time is unknown:
@@ -92,6 +96,7 @@ end
 --   here  the last place here that needs no sending: { progress, percentage }, with the
 --         server's timestamp if it was taken over from there
 --   seen  the place of another device that was turned down here, likewise, until ours is sent
+--   move  while a move there isn't answered: the place here from before it
 --   at    when that last changed
 local places
 local function place(digest)
@@ -194,6 +199,7 @@ local function samePlace(a, b) return tostring(a.progress) == tostring(b.progres
 local function keepPlace(kosync, always)
     local digest, now = kosync:getDocumentDigest(), here(kosync)
     if not digest or not now.progress or not now.percentage then return end
+    if place(digest).move then return end -- not our place, until the sheet is answered
     if not always and kosync.offline_sync_opened == tostring(now.progress) then return end
     kosync.offline_sync_opened = nil -- it was left, so coming back to it counts
     local Queue = queue()
@@ -322,12 +328,12 @@ local function talk(job, emit)
         -- theirs if the connection ends in between.
         local entry = result == "ok" and book.items[#book.items]
         local item = entry and entry.item
+        local turned_down = theirs.percentage and near(book.seen)
+            and (sameTime(book.seen) or not (book.seen.timestamp and theirs.timestamp))
         local held = false
         if item and not book.force and theirs.percentage and theirs.device_id ~= job.device_id and not near(item) then
             local newer = undated or theirs.timestamp and theirs.timestamp > (item.reached_at or item.queued_at or 0)
             local further = theirs.percentage > item.percentage
-            local turned_down = near(book.seen)
-                and (sameTime(book.seen) or not (book.seen.timestamp and theirs.timestamp))
             -- They haven't moved since the last sync here.
             local unmoved = near(book.here)
                 and (sameTime(book.here) or not theirs.timestamp or not (newer or item.unsettled))
@@ -348,7 +354,7 @@ local function talk(job, emit)
         end
         if item then emit({ item = entry.index, own = own }) end
         if book.wanted then
-            emit({ theirs = theirs, own = own })
+            emit({ theirs = theirs, own = own, turned_down = turned_down and true or nil })
         end
     end
 end
@@ -403,8 +409,9 @@ local function prepare(job)
                 or not item.device or not item.device_id then
             logger.warn("offline-sync: dropping a broken place")
             unqueue(function(other) return sameItem(other, item) end)
-        elseif not (job.pull and job.by_hand and item.document == job.digest) then
-            -- (A pull by hand is for the server's place, so ours doesn't go first.)
+        elseif not (job.pull and job.by_hand and item.document == job.digest) and not place(item.document).move then
+            -- (A pull by hand is for the server's place, so ours doesn't go first. And while a
+            -- move isn't answered, ours just waits.)
             table.insert(book(item.document).items, { index = index, item = item })
         end
     end
@@ -424,8 +431,8 @@ local function alive(kosync) return kosync and kosync == current end
 local send
 local answered = {} -- when a question about a book was last answered, by digest
 
--- Cancel in kosync's question: ours counts, so it no longer waits. Only an answer settles
--- it, not a popup that was closed by sleep or with the book.
+-- Go back: ours counts, so it no longer waits. Only an answer settles it, not a sheet that
+-- was closed by sleep or with the book.
 local function turnedDown(digest, theirs)
     answered[digest] = time.now()
     place(digest).seen = { progress = theirs.progress, percentage = theirs.percentage, timestamp = theirs.timestamp }
@@ -434,32 +441,71 @@ local function turnedDown(digest, theirs)
     send()
 end
 
+-- The book is at the other device's place, and that settles it: nothing of ours is left to
+-- send. `at` is where that place turned out to be here.
+local function settle(kosync, digest, at, timestamp)
+    kosync.offline_sync_opened = nil
+    saveBook(kosync)
+    answered[digest] = time.now()
+    unqueue(function(item) return item.document == digest end)
+    place(digest).move = nil
+    setHere(digest, at.progress, at.percentage, timestamp)
+end
+
+local function sameVisit(a, b)
+    return (tostring(a.progress) == tostring(b.progress) or math.abs(a.percentage - b.percentage) < SAME)
+        and (not a.timestamp or not b.timestamp or math.abs(a.timestamp - b.timestamp) < 1)
+end
+
+local NEVER, PROMPT, SILENT = 3, 1, 2 -- kosync's settings for newer and older places
+
+-- Whether kosync is set to never move to such a place. Not by its own reckoning: that forgets
+-- when ours was reached if KOReader restarts.
+local function neverMoves(settings, digest, theirs)
+    local ours
+    for _, item in ipairs(queue():load()) do
+        if item.document == digest then ours = item end
+    end
+    if not ours then return false end
+    local newer
+    if theirs.timestamp then
+        newer = theirs.timestamp > (ours.reached_at or ours.queued_at or 0)
+    else
+        newer = theirs.percentage > ours.percentage
+    end
+    return (newer and settings.sync_forward or not newer and settings.sync_backward) == NEVER
+end
+
 -- Lets kosync handle the server's place as if it had just asked for it.
 local function handOver(job, theirs, held)
     local kosync, digest = job.pull, job.digest
-    local ConfirmBox = require("ui/widget/confirmbox")
-    local new, own_new = ConfirmBox.new, rawget(ConfirmBox, "new")
-    ConfirmBox.new = function(class, options)
-        options.cancel_callback = function() turnedDown(digest, theirs) end
-        options.dismissable = false -- a page tapped beside it isn't an answer
-        options.onClose = function(box) UIManager:close(box) return true end -- nor is powering off
-        return new(class, options)
-    end
-    -- Both moved: ask, whatever kosync is set to do with newer places and older ones.
+    local move = kosync:currentMove()
+    if move and sameVisit(move.theirs, theirs) then return end -- its sheet is open, or about to be
+    held = held or move and move.held
     local settings = kosync.settings
     local turned, forward, backward = kosync.last_page_turn_timestamp, settings.sync_forward, settings.sync_backward
-    -- Else a page turned since the pull was asked for doesn't make their place an old one.
-    kosync.last_page_turn_timestamp = job.turned or turned
-    if held then kosync.last_page_turn_timestamp, settings.sync_forward, settings.sync_backward = 0, 1, 1 end
-    kosync.offline_sync_theirs = theirs
+    -- Else a page turned since the pull was asked for, or the unanswered move itself, doesn't
+    -- make their place an old one.
+    kosync.last_page_turn_timestamp = move and move.turned or job.turned or turned
+    if held and not job.by_hand then
+        -- Both moved: ask, whatever kosync is set to do. Before moving, if that is never.
+        kosync.move_ask_first = neverMoves(settings, digest, theirs)
+        kosync.last_page_turn_timestamp, settings.sync_forward, settings.sync_backward = 0, PROMPT, PROMPT
+    elseif move then -- moving silently would answer it
+        if forward == SILENT then settings.sync_forward = PROMPT end
+        if backward == SILENT then settings.sync_backward = PROMPT end
+    end
+    kosync.offline_sync_theirs, kosync.move_turned = theirs, turned
+    local during = kosync.last_page_turn_timestamp
     local Client = require("KOSyncClient")
     local get_progress = Client.get_progress
     Client.get_progress = function(_, _, _, _, callback) callback(true, theirs) end
     kosync.pull_timestamp = 0
     local ok, err = pcall(kosync.offline_sync_getProgress, kosync, false, job.by_hand)
     Client.get_progress = get_progress
-    ConfirmBox.new = own_new
-    kosync.last_page_turn_timestamp, settings.sync_forward, settings.sync_backward = turned, forward, backward
+    kosync.move_ask_first, kosync.move_turned = nil, nil
+    settings.sync_forward, settings.sync_backward = forward, backward
+    if kosync.last_page_turn_timestamp == during then kosync.last_page_turn_timestamp = turned end -- it didn't move
     if not ok then logger.warn("offline-sync:", err) end
 end
 
@@ -494,6 +540,8 @@ local function hear(job, line)
         job.answered = line.own ~= "kept"
         if line.own == "sent" then -- ours is the latest now
             job.pull.pull_timestamp = UIManager:getElapsedTimeSinceBoot()
+        elseif line.turned_down and not line.own and not job.by_hand then
+            logger.dbg("offline-sync: that place was turned down here") -- moving there again would nag
         elseif line.own ~= "kept" and (job.by_hand or not since(job, job.digest)) then
             handOver(job, line.theirs, line.own == "held")
         end
@@ -713,6 +761,8 @@ userpatch.registerPatchPluginFunc("kosync", function(KOSync)
         if self ~= current then return end
         if not loggedIn(self.settings) then return updateProgress(self, ensure_networking, interactive, on_suspend) end
         if interactive then
+            local move = self:currentMove()
+            if move then self:endMove(move.ask_first and "back" or "keep") end -- "from here" is an answer
             local item = keepPlace(self, true)
             local function push() sync({ push = self, item = item, by_hand = true }) end
             if connected() then return push() end
@@ -747,19 +797,41 @@ userpatch.registerPatchPluginFunc("kosync", function(KOSync)
     -- Always followed by a pull, which sends the queue first.
     KOSync.drainQueue = function() end
 
-    -- Moving to the server's place settles it: there is nothing of ours left to send.
+    -- Set to move silently: kosync moves by itself.
     local syncToProgress = KOSync.syncToProgress
     KOSync.syncToProgress = function(self, progress, ...)
         syncToProgress(self, progress, ...)
-        local digest, now = self:getDocumentDigest(), here(self)
+        local digest, theirs = self:getDocumentDigest(), self.offline_sync_theirs
         if not digest then return end
-        self.offline_sync_opened = nil
-        saveBook(self)
-        answered[digest] = time.now()
-        unqueue(function(item) return item.document == digest end)
-        local theirs = self.offline_sync_theirs
-        setHere(digest, now.progress, now.percentage,
-            theirs and theirs.progress == tostring(progress) and theirs.timestamp or nil)
+        settle(self, digest, here(self), theirs and theirs.progress == tostring(progress) and theirs.timestamp or nil)
+    end
+
+    -- Otherwise 2-sync-sources.lua moves, and tells here.
+    KOSync.moveBegins = function(self, move)
+        keepPlace(self) -- if it was reached since the last sync, it is ours to send
+        local function matches(item) return item.document == move.digest end
+        for _, item in ipairs(queue():load()) do
+            if matches(item) then move.held = true end
+        end
+        if move.held then markTried(matches, "held") end
+        move.scrolled = self.offline_sync_scrolled
+        place(move.digest).move = { progress = move.from.progress, percentage = move.from.percentage }
+        savePlace(move.digest)
+    end
+
+    KOSync.moveEnds = function(self, move, answer)
+        local digest = move.digest
+        if answer == "keep" then return settle(self, digest, move.to, move.theirs.timestamp) end
+        -- The book is being closed: it goes back when it is opened again.
+        if move.closing then return end
+        if not move.ask_first then
+            self.offline_sync_scrolled = move.scrolled
+            if not move.held then self.offline_sync_opened = tostring(self:getLastProgress()) end -- nothing was read
+            saveBook(self)
+            place(digest).move = nil
+            savePlace(digest)
+        end
+        if answer == "back" then turnedDown(digest, move.theirs) end
     end
 
     -- In the continuous view there are no page turns, and kosync notes only those.
@@ -772,8 +844,20 @@ userpatch.registerPatchPluginFunc("kosync", function(KOSync)
     local onReaderReady = KOSync.onReaderReady
     KOSync.onReaderReady = function(self, ...)
         current = self
+        local digest = self:getDocumentDigest()
+        local before = digest and place(digest).move
+        if before then -- it was closed, or KOReader ended, without an answer
+            syncToProgress(self, before.progress)
+            UIManager:nextTick(function()
+                -- Only once the book is saved there. Until then nothing is sent for it.
+                if self ~= current or self:currentMove() then return end
+                saveBook(self)
+                place(digest).move = nil
+                savePlace(digest)
+            end)
+        end
         self.offline_sync_pos = self.ui.rolling and self.ui.rolling.current_pos
-        local digest, now = self:getDocumentDigest(), here(self)
+        local now = here(self)
         if digest and now.progress and now.percentage then
             local known = place(digest).here
             if not known then
